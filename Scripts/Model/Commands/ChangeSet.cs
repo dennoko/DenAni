@@ -72,6 +72,15 @@ namespace Dennokoworks.DenAni.Model.Commands
             m_Channels.Add(channel);
         }
 
+        /// <summary>
+        /// トラックを介さずに、チャンネルのコンパイル結果が変わりうることを記録する（拡張データがステージの入力になる場合。
+        /// 例: レイヤーのカーブやウェイトの変更）。差分コンパイルはこのチャンネルを作り直す。
+        /// </summary>
+        public void RecordChannelChanged(ChannelId channel)
+        {
+            if (channel.IsValid) m_Channels.Add(channel);
+        }
+
         public void RecordFlagsChanged(TrackId id) => m_FlagsChanged.Add(id);
         public void RecordLengthChanged() => LengthChanged = true;
         public void RecordFrameRateChanged() => FrameRateChanged = true;
