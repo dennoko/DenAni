@@ -1,0 +1,13 @@
+# [SerializeReference] で保持されうる型の一覧（ArchitectureTests.SerializeReferenceTypes_MatchBaseline が比較する）。
+# 形式: アセンブリ名|型の完全名（序数順）。型を追加・改名・移動したら、改名・移動なら [MovedFrom] を付けたうえでこの一覧を更新する。
+Dennokoworks.DenAni.Model|Dennokoworks.DenAni.Model.Commands.AddTrackCommand
+Dennokoworks.DenAni.Model|Dennokoworks.DenAni.Model.Commands.CompositeCommand
+Dennokoworks.DenAni.Model|Dennokoworks.DenAni.Model.Commands.RemoveTrackCommand
+Dennokoworks.DenAni.Model|Dennokoworks.DenAni.Model.Commands.SetClipSettingsCommand
+Dennokoworks.DenAni.Model|Dennokoworks.DenAni.Model.Commands.SetEventsCommand
+Dennokoworks.DenAni.Model|Dennokoworks.DenAni.Model.Commands.SetExtensionCommand
+Dennokoworks.DenAni.Model|Dennokoworks.DenAni.Model.Commands.SetKeysCommand
+Dennokoworks.DenAni.Model|Dennokoworks.DenAni.Model.Commands.SetLengthCommand
+Dennokoworks.DenAni.Model|Dennokoworks.DenAni.Model.Commands.SetMarkersCommand
+Dennokoworks.DenAni.Model|Dennokoworks.DenAni.Model.Commands.SetTrackLockCommand
+Dennokoworks.DenAni.Model|Dennokoworks.DenAni.Model.Extensions.UnknownDocumentExtension
