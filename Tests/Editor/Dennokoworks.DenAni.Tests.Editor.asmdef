@@ -1,0 +1,23 @@
+{
+    "name": "Dennokoworks.DenAni.Tests.Editor",
+    "rootNamespace": "Dennokoworks.DenAni.Tests",
+    "references": [
+        "Dennokoworks.DenAni.Model",
+        "Dennokoworks.DenAni.Humanoid",
+        "Dennokoworks.DenAni.IK",
+        "Dennokoworks.DenAni.Editor.Core",
+        "Dennokoworks.DenAni.Editor.UI",
+        "Dennokoworks.DenAni.Editor.Features",
+        "UnityEngine.TestRunner",
+        "UnityEditor.TestRunner"
+    ],
+    "includePlatforms": ["Editor"],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": true,
+    "precompiledReferences": ["nunit.framework.dll"],
+    "autoReferenced": false,
+    "defineConstraints": ["UNITY_INCLUDE_TESTS"],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

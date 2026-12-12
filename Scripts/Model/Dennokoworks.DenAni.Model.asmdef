@@ -1,0 +1,14 @@
+{
+    "name": "Dennokoworks.DenAni.Model",
+    "rootNamespace": "Dennokoworks.DenAni.Model",
+    "references": [],
+    "includePlatforms": ["Editor"],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

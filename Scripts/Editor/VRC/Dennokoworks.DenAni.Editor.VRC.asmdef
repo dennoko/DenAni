@@ -1,0 +1,16 @@
+{
+    "name": "Dennokoworks.DenAni.Editor.VRC",
+    "rootNamespace": "Dennokoworks.DenAni.Editor.Vrc",
+    "references": ["Dennokoworks.DenAni.Model", "Dennokoworks.DenAni.Humanoid", "Dennokoworks.DenAni.Editor.Core", "VRC.SDK3A", "VRC.SDKBase"],
+    "includePlatforms": ["Editor"],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": ["DENANI_VRCSDK"],
+    "versionDefines": [
+        { "name": "com.vrchat.avatars", "expression": "", "define": "DENANI_VRCSDK" }
+    ],
+    "noEngineReferences": false
+}

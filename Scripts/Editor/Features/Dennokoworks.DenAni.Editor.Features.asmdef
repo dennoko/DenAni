@@ -1,0 +1,14 @@
+{
+    "name": "Dennokoworks.DenAni.Editor.Features",
+    "rootNamespace": "Dennokoworks.DenAni.Editor.Features",
+    "references": ["Dennokoworks.DenAni.Model", "Dennokoworks.DenAni.Humanoid", "Dennokoworks.DenAni.IK", "Dennokoworks.DenAni.Editor.Core", "Dennokoworks.DenAni.Editor.UI"],
+    "includePlatforms": ["Editor"],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

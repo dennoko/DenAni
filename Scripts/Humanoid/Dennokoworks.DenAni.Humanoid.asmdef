@@ -1,0 +1,14 @@
+{
+    "name": "Dennokoworks.DenAni.Humanoid",
+    "rootNamespace": "Dennokoworks.DenAni.Humanoid",
+    "references": ["Dennokoworks.DenAni.Model"],
+    "includePlatforms": ["Editor"],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}
