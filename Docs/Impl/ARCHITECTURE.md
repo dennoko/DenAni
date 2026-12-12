@@ -66,7 +66,7 @@ flowchart LR
 | `Dennokoworks.DenAni.IK` | 純ロジック | `RigAnalyzer`、Two-Bone / LookAt / PelvisFollow、（P2）XPBD、コライダの抽象、ベイクのアルゴリズム | **禁止** |
 | `Dennokoworks.DenAni.Editor.Core` | Editor サービス | Compat、セッションとライフサイクル、プレビュー（`AnimationMode`、`ManagedPlayableGraph`、上書きジョブ）、Clip I/O、書き出しプロファイル、永続化、設定、ローカライズ、Editor 側の拡張契約 | 可 |
 | `Dennokoworks.DenAni.Editor.UI` | UI シェル | ウィンドウ、タイムライン、Phase 1 のパネルとツール、ショートカット、**UI の拡張契約**（`IPanelProvider` など） | 可 |
-| `Dennokoworks.DenAni.Editor.Features.*` | 機能プラグイン（P2 以降） | `Layers`、`OnionSkin`、`Reduction`、`FootIk`、`PlayPreview`、`Colliders`。各機能が自分のロジック、焼き込みステージ、パネル、ツールを持つ | 可 |
+| `Dennokoworks.DenAni.Editor.Features` | 機能プラグイン（P2 以降） | `Layers`、`OnionSkin`、`Reduction`、`FootIk`、`PlayPreview`、`Colliders`、`Fbik`。1 つのアセンブリにまとめ、サブフォルダで機能ごとに分ける。各機能が自分のロジック、焼き込みステージ、パネル、ツールを持つ | 可 |
 | `Dennokoworks.DenAni.Editor.VRC` | 任意依存（`DENANI_VRCSDK`） | アバタールートの解決、Playable Layers の列挙、（P2）PhysBone と WD の検査、エミュレータの抑止 | 可 |
 | `Dennokoworks.DenAni.Tests.Editor` | テスト | 単体テスト、アーキテクチャテスト | 可 |
 
@@ -83,9 +83,10 @@ flowchart BT
     IK --> Model
     Core[Editor.Core] --> Humanoid
     Core --> Model
+    Core --> IK
     UI[Editor.UI] --> Core
     UI --> IK
-    F[Editor.Features.*] --> UI
+    F[Editor.Features] --> UI
     F --> Core
     F --> IK
     VRC[Editor.VRC<br/>DENANI_VRCSDK] --> Core
@@ -93,6 +94,8 @@ flowchart BT
     Tests[Tests.Editor] --> F & UI & Core & IK & Humanoid & Model
 ```
 
+- **Core は IK を参照する**。区間ピン留めベイク（`RangePinBakeOperation`）、IK ドラッグ、FK 回転などのオペレーションが Core にあり、IK のソルバーとベイクのアルゴリズムを使うためである。IK は純ロジック層なので、この依存で `UnityEditor` が純ロジック層に入ることはない。
+- **Features は 1 つのアセンブリ**（`Dennokoworks.DenAni.Editor.Features`）にまとめる。機能ごとの asmdef にすると、ビルド時間とファイル管理の負担が機能の数だけ増えるためである。機能の境界は名前空間とサブフォルダで保ち、機能同士は直接参照しない（拡張契約とドキュメント拡張を通す）。
 - **UI は Features と VRC を参照しない**。UI はホスト（シェル）で、パネル、ツールバー項目、Scene ツール、オーバーレイの契約を定義する。Features と VRC はその契約を実装し、`TypeCache` で自動登録される。機能を足すときに UI を変更する必要はない。
 - UI の拡張契約を Core ではなく UI に置くのは、Core（Editor サービス層）に UI の概念（`VisualElement` やレイアウト）を持ち込まないためである。そのため、パネルを提供する Features は UI を参照する。
 - `versionDefines`:
@@ -130,14 +133,14 @@ Assets/dennokoworks/DenAni/
 │  └─ Editor/
 │     ├─ Core/                        Dennokoworks.DenAni.Editor.Core.asmdef
 │     │  ├─ Compat/  Session/  Lifecycle/  Operations/  Preview/  Playables/
-│     │  ├─ ClipIO/  Export/  Persistence/  Settings/  Localization/  Extensibility/
+│     │  ├─ ClipIO/  Export/  Persistence/  Settings/  Localization/（C# の静的な表）  Extensibility/
 │     ├─ UI/                          Dennokoworks.DenAni.Editor.UI.asmdef
 │     │  ├─ Shell/  Timeline/  Panels/  SceneTools/  Shortcuts/  Extensibility/  Styles/
-│     ├─ Features/                    各機能ごとに asmdef（P2 以降）
-│     │  ├─ Layers/  OnionSkin/  Reduction/  FootIk/  PlayPreview/  Colliders/
+│     ├─ Features/                    Dennokoworks.DenAni.Editor.Features.asmdef（P2 以降、1 アセンブリ）
+│     │  ├─ Layers/  OnionSkin/  Reduction/  FootIk/  PlayPreview/  Colliders/  Fbik/
 │     └─ VRC/                         Dennokoworks.DenAni.Editor.VRC.asmdef
 ├─ Shaders/                           DenAniOnionSkin.shader (P2)
-├─ Localization/                      ja.json, en.json
+├─ BuildCheck~/                       Unity 外でのコンパイル確認スクリプト（Unity は ~ 付きフォルダを無視する）
 └─ Tests/Editor/                      Dennokoworks.DenAni.Tests.Editor.asmdef
 ```
 
@@ -1011,3 +1014,16 @@ NFR-TEST-03 の組み合わせを、リリースの前に手動で回す。
 | 4.1 PoseProxy とソルバの結合 | 採用。`IPoseWorkspace`（`ArrayPoseWorkspace`）と `IHumanoidPoseConverter`（Proxy / Internal）に分けた | §8.2、ADR-11 |
 | 4.2 XPBD の Burst 移行 | 採用。Span カーネルと blittable な拘束にした。Burst での Span の扱いは移行時に確かめる | §10.6、ADR-06 |
 | 4.3 OverrideJob の汎用化 | 採用。`ChannelId` を統一アドレスとし、`ChannelOverrideBuffer`（Pending / Interaction の 2 層）、`IChannelOverrideSink`、`OverrideJobBinder` を導入した | §4.2、§6.3 |
+
+### v0.3（実装との差分の反映）
+
+| 差分 | 理由 | 反映先 |
+|---|---|---|
+| Editor.Core が IK を参照する | IK を使うオペレーション（区間ピン留めベイク、IK ドラッグ、FK 回転）が Core にあるため | §3.2 |
+| Features を 1 つのアセンブリにまとめた | ビルド時間とファイル管理の負担を抑えるため。境界は名前空間とサブフォルダで保つ | §3.1、§3.2、§3.3 |
+| ローカライズを C# の静的な表にした（JSON を使わない） | `.meta` の GUID 管理と読み込み処理を避けるため | §3.3 |
+| Muscle 名の表を Model（`HumanoidChannelNaming`）に置いた | `ChannelId` の文字列表現を Model だけで検証するため。`MuscleMap` はこの表と `HumanTrait` を対応付ける | Handoff/WP1.md |
+| TrackGroup をトラックから導出する（自動の規則と `Track.CustomGroup`） | グループの状態を別に持つと、トラックの追加・削除と整合が崩れるため | Handoff/WP1.md |
+| Unity 外のコンパイル確認（`BuildCheck~/buildcheck.py`） | Unity を起動せずに構文を確認し、純ロジック層の `UnityEditor` 非参照と `UNITY_6000` の Compat 外使用をビルド時にも検出するため | §3.3 |
+
+各作業単位の詳しい逸脱は `Docs/Impl/Handoff/WP<n>.md` を参照。

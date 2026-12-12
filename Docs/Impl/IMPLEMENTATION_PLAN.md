@@ -62,7 +62,9 @@ python BuildCheck~/buildcheck.py --tag <自分の作業単位名>-novrc --no-vrc
 
 ## 1. 作業単位（Work Package）
 
-依存関係: WP1 → (WP2 ∥ WP3) → WP4 → WP5
+依存関係: WP1 → (WP2 ∥ WP3) → (WP4 ∥ WP5a) → WP5b
+
+> WP5 は 2 つに分けた。WP5a は Phase 2 の機能と VRC モジュールのロジック（UI なし）で、WP4 と並行して進める。WP5b は WP4 の UI 拡張契約を使って、WP5a の機能にパネル、Scene ツール、オーバーレイを付ける。
 
 ### WP1: Model と MuscleMap（基盤）
 対象: `Scripts/Model`、`Scripts/Humanoid/MuscleMap*`、`Tests/Editor/Model`、`Tests/Editor/Humanoid`（MuscleMap 分）、`Tests/Editor/Architecture`
