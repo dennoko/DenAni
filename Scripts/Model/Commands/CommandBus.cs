@@ -1,0 +1,161 @@
+using System;
+using Dennokoworks.DenAni.Model.Document;
+
+namespace Dennokoworks.DenAni.Model.Commands
+{
+    /// <summary>ドキュメントの変更の起点。</summary>
+    public enum DocumentChangeOrigin
+    {
+        /// <summary>新しいコマンドの実行（履歴に積んだ）。</summary>
+        Execute,
+        /// <summary>新しいコマンドの実行（直前の履歴にまとめた）。</summary>
+        ExecuteMerged,
+        Undo,
+        Redo,
+    }
+
+    /// <summary>DocumentChanged の引数。</summary>
+    public sealed class DocumentChangedEventArgs : EventArgs
+    {
+        public DocumentChangedEventArgs(ChangeSet changes, DocumentChangeOrigin origin, IDocumentCommand command, ViewHint hint, long revision)
+        {
+            Changes = changes;
+            Origin = origin;
+            Command = command;
+            Hint = hint;
+            Revision = revision;
+        }
+
+        /// <summary>変わった内容。</summary>
+        public ChangeSet Changes { get; }
+        public DocumentChangeOrigin Origin { get; }
+        /// <summary>実行・取り消し・やり直しをしたコマンド。</summary>
+        public IDocumentCommand Command { get; }
+        /// <summary>UI へのヒント（Execute/Redo は AfterApply、Undo は AfterRevert。null 可）。</summary>
+        public ViewHint Hint { get; }
+        /// <summary>変更後のドキュメントの世代番号。</summary>
+        public long Revision { get; }
+    }
+
+    /// <summary>
+    /// コマンドの実行、Undo、Redo の唯一の窓口。変更のたびに <see cref="DocumentChanged"/> を発行する。
+    /// コマンドの適用中に例外が起きたら、ドキュメントを元に戻して例外を投げ直す（履歴は変えない）。
+    /// DocumentChanged の処理中に、さらにコマンドを実行することはできない（InvalidOperationException）。
+    /// </summary>
+    public sealed class CommandBus
+    {
+        private readonly ClipDocument m_Document;
+        private bool m_Busy;
+
+        public CommandBus(ClipDocument document, History history)
+        {
+            m_Document = document ?? throw new ArgumentNullException(nameof(document));
+            History = history ?? throw new ArgumentNullException(nameof(history));
+        }
+
+        public IReadOnlyClipDocument Document => m_Document;
+        public History History { get; }
+
+        /// <summary>ドキュメントが変わったとき（実行、Undo、Redo）。</summary>
+        public event Action<DocumentChangedEventArgs> DocumentChanged;
+
+        /// <summary>コマンドの処理中か。</summary>
+        public bool IsBusy => m_Busy;
+
+        public bool CanUndo => History.CanUndo;
+        public bool CanRedo => History.CanRedo;
+        public bool IsDirty => History.IsDirty;
+
+        /// <summary>
+        /// コマンドを実行して履歴に積む。何も変わらなかったら履歴に積まず false を返す。
+        /// allowMerge が true なら、直前の項目へのマージを試みる。
+        /// </summary>
+        public bool Execute(IDocumentCommand command, bool allowMerge = true)
+        {
+            if (command == null) throw new ArgumentNullException(nameof(command));
+            var changes = Run(ctx => command.Apply(ctx));
+            if (changes.IsEmpty) return false;
+            var result = History.Push(command, allowMerge);
+            Raise(changes, result == HistoryPushResult.Merged ? DocumentChangeOrigin.ExecuteMerged : DocumentChangeOrigin.Execute, command, command.AfterApply);
+            return true;
+        }
+
+        /// <summary>1 つ取り消す。取り消せなければ false。</summary>
+        public bool Undo()
+        {
+            var command = History.PeekUndo();
+            if (command == null) return false;
+            var changes = Run(ctx => command.Revert(ctx));
+            History.StepBack();
+            Raise(changes, DocumentChangeOrigin.Undo, command, command.AfterRevert);
+            return true;
+        }
+
+        /// <summary>1 つやり直す。やり直せなければ false。</summary>
+        public bool Redo()
+        {
+            var command = History.PeekRedo();
+            if (command == null) return false;
+            var changes = Run(ctx => command.Apply(ctx));
+            History.StepForward();
+            Raise(changes, DocumentChangeOrigin.Redo, command, command.AfterApply);
+            return true;
+        }
+
+        /// <summary>履歴の任意の位置（Cursor）へ移る（P1-UNDO-06）。移動した項目の数を返す。</summary>
+        public int MoveTo(int cursor)
+        {
+            if (cursor < 0 || cursor > History.Count) throw new ArgumentOutOfRangeException(nameof(cursor));
+            int steps = 0;
+            while (History.Cursor > cursor && Undo()) steps++;
+            while (History.Cursor < cursor && Redo()) steps++;
+            return steps;
+        }
+
+        /// <summary>現在の状態を保存済みとして記録する（保存は Undo の対象外。P1-UNDO-07）。</summary>
+        public void MarkSaved() => History.MarkSaved();
+
+        private ChangeSet Run(Action<IDocumentMutationContext> action)
+        {
+            if (m_Busy) throw new InvalidOperationException("CommandBus is busy. Commands cannot be executed re-entrantly (e.g. from DocumentChanged handlers).");
+            m_Busy = true;
+            var ctx = new DocumentMutationContext(m_Document);
+            try
+            {
+                action(ctx);
+                ctx.Commit();
+                return ctx.Changes;
+            }
+            catch
+            {
+                ctx.Rollback();
+                throw;
+            }
+            finally
+            {
+                m_Busy = false;
+            }
+        }
+
+        private void Raise(ChangeSet changes, DocumentChangeOrigin origin, IDocumentCommand command, ViewHint hint)
+        {
+            var handler = DocumentChanged;
+            if (handler == null) return;
+            var args = new DocumentChangedEventArgs(changes, origin, command, hint, m_Document.Revision);
+            m_Busy = true;
+            try
+            {
+                // 購読者の 1 つが例外を出しても、ほかの購読者には通知する
+                foreach (Action<DocumentChangedEventArgs> h in handler.GetInvocationList())
+                {
+                    try { h(args); }
+                    catch (Exception e) { UnityEngine.Debug.LogException(e); }
+                }
+            }
+            finally
+            {
+                m_Busy = false;
+            }
+        }
+    }
+}
