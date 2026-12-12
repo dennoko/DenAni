@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using Dennokoworks.DenAni.Humanoid.Workspace;
 using UnityEngine;
 
@@ -65,11 +65,13 @@ namespace Dennokoworks.DenAni.IK.Xpbd
                 }
                 m_Mass[target] += f;
             }
-            // セグメントの終点: 最初の Humanoid の子（体幹は上方向の子を優先）
+            // セグメントの終点: 最初の Humanoid の子（体幹は上方向の子を優先）。
+            // 目と顎は頭の終点にしない（片目を終点にすると頭の重心が左右にずれる）
             for (int i = 0; i < topology.BoneCount; i++)
             {
                 int h = topology.GetHumanBone(i);
                 if (h < 0) continue;
+                if (h == (int)HumanBodyBones.LeftEye || h == (int)HumanBodyBones.RightEye || h == (int)HumanBodyBones.Jaw) continue;
                 int parentHuman = topology.GetHumanAncestor(i);
                 if (parentHuman < 0) continue;
                 int ph = topology.GetHumanBone(parentHuman);

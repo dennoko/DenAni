@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using Dennokoworks.DenAni.Humanoid.Workspace;
@@ -190,6 +190,9 @@ namespace Dennokoworks.DenAni.IK.Xpbd
             set => m_Stiffness = value ?? StiffnessPreset.CreateDefault();
         }
 
+        /// <summary>Two-Bone のスナップの解き直しの最大回数（<see cref="TwoBoneSolver.MaxRefineIterations"/> と同じ既定値）。</summary>
+        private const int SnapRefineIterations = 12;
+
         /// <summary>0 より大きければ、設定の反復回数の代わりに使う（ドラッグ中の自動調整用）。</summary>
         public int IterationsOverride { get; set; }
 
@@ -315,14 +318,29 @@ namespace Dennokoworks.DenAni.IK.Xpbd
                 for (int l = 0; l < Limbs.Count; l++)
                 {
                     var limb = (LimbId)l;
-                    if (!request.IsActive(IkRequest.EndEffectorOf(limb))) continue;
                     int end = P(Limbs.End(limb));
                     if (end < 0 || b.W[end] <= 0f) continue;
-                    var target = TwoBoneSolver.BuildTarget(request, limb);
+                    LimbSolveTarget target;
+                    if (request.IsActive(IkRequest.EndEffectorOf(limb)))
+                    {
+                        target = TwoBoneSolver.BuildTarget(request, limb);
+                    }
+                    else
+                    {
+                        // 目標の無い手足でも、末端が剛な接触（床など）に触れていれば粒子の位置へ合わせる。
+                        // 粒子の段階の残差（反復が少ないとき数 cm）で、回転だけの再構成の末端が床へ入るのを防ぐ
+                        if (!IsTouchingRigidContact(end)) continue;
+                        target = LimbSolveTarget.At(b.X[end]);
+                    }
                     target.Mode = SwivelMode.KeepCurrent;
                     target.HasPole = false;
                     target.Position = ProjectOutOfContacts(end, target.Position);
-                    TwoBoneSolver.SolveLimb(workspace, m_Rig.GetLimb(limb), target, 0.9999f, 4, 1e-5f);
+                    var chain = m_Rig.GetLimb(limb);
+                    // 末端の向きは再構成の結果（接触を満たした粒子から決めたもの）を保つ。
+                    // 保たないと、末端が中間のボーンの回転を受け継ぎ、つま先などが床へ入る
+                    Quaternion endRotation = workspace.GetWorldRotation(chain.EndIndex);
+                    TwoBoneSolver.SolveLimb(workspace, chain, target, 0.9999f, SnapRefineIterations, 1e-5f);
+                    if (!target.UseRotation || target.RotationWeight <= 0f) workspace.SetWorldRotation(chain.EndIndex, endRotation);
                 }
             }
 
@@ -424,7 +442,13 @@ namespace Dennokoworks.DenAni.IK.Xpbd
                 Vector3 offset = PoseMath.RejectFrom(m - a, line);
                 float l1 = PoseMath.Length(m - a);
                 Vector3 pole;
-                if (PoseMath.Length(offset) > 0.05f * l1) pole = PoseMath.Normalize(offset);
+                if (PoseMath.Length(offset) > 0.05f * l1)
+                {
+                    pole = PoseMath.Normalize(offset);
+                    // 過伸展（曲げる向きと逆に反っている）なら、同じ平面の曲げる側を曲げ方向にする
+                    Vector3 hinge = PoseMath.Rotate(ws.GetWorldRotation(chain.UpperIndex), chain.BendNormalUpperLocal);
+                    if (PoseMath.Dot(PoseMath.Cross(m - a, c - m), hinge) < 0f) pole = -pole;
+                }
                 else pole = PoseMath.Rotate(ws.GetWorldRotation(chain.ParentIndex), chain.PoleParentLocal);
                 b.Hinges[b.HingeCount++] = new HingeConstraint { Root = up, Mid = mid, End = end, Pole = pole, Margin = s.HingeMargin };
             }
@@ -481,6 +505,19 @@ namespace Dennokoworks.DenAni.IK.Xpbd
             }
             b.ContactCount = Math.Min(count, b.Contacts.Length);
             Array.Clear(b.ContactLambda, 0, b.ContactLambda.Length);
+        }
+
+        private bool IsTouchingRigidContact(int particle)
+        {
+            var b = m_Buffers;
+            float slack = 1e-3f * Math.Max(0.1f, m_Rig.Height);
+            for (int i = 0; i < b.ContactCount; i++)
+            {
+                var c = b.Contacts[i];
+                if (c.Particle != particle || c.Compliance > 0f) continue;
+                if (PoseMath.Dot(c.Normal, b.X[particle] - c.Point) - c.Radius <= slack) return true;
+            }
+            return false;
         }
 
         private Vector3 ProjectOutOfContacts(int particle, Vector3 target)

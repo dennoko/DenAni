@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using Dennokoworks.DenAni.Humanoid.Workspace;
 using Dennokoworks.DenAni.IK.Rig;
 using UnityEngine;
@@ -51,7 +51,7 @@ namespace Dennokoworks.DenAni.IK.Solvers
         public float ReachRatio { get; set; } = 0.9999f;
 
         /// <summary>解き直しの最大回数。</summary>
-        public int MaxRefineIterations { get; set; } = 4;
+        public int MaxRefineIterations { get; set; } = 12;
 
         /// <summary>解き直しを止める末端の誤差（ワールドの長さ）。</summary>
         public float Tolerance { get; set; } = 1e-5f;
@@ -123,12 +123,34 @@ namespace Dennokoworks.DenAni.IK.Solvers
             if (pw > 0f)
             {
                 int passes = Math.Max(1, maxRefineIterations);
+                // 曲げ方向は最初の解で決め、解き直しでは変えない（非均一スケールでは解き直すたびに中間の関節が
+                // 曲げ平面から少しずれるので、KeepCurrent で毎回求め直すと平面が揺れて収束しない）
+                Vector3 fixedPole = Vector3.zero;
+                // 解き直しは単調に減るとは限らないので、いちばん誤差の小さかった解を残す
+                float bestError = float.MaxValue;
+                Quaternion bestUpper = PoseMath.Identity, bestMid = PoseMath.Identity;
+                int bestPass = -1;
+                // 解き直しは毎回同じ初期姿勢から始める（直前の解から始めると、非均一スケールでは結果が経路に依存して収束しない）
+                Quaternion startUpper = ws.GetLocalRotation(chain.UpperIndex);
+                Quaternion startMid = ws.GetLocalRotation(chain.MidIndex);
                 for (int it = 0; it < passes; it++)
                 {
-                    SolveOnce(ws, chain, effective, target, reachRatio);
+                    if (it > 0)
+                    {
+                        ws.SetLocalRotation(chain.UpperIndex, startUpper);
+                        ws.SetLocalRotation(chain.MidIndex, startMid);
+                    }
+                    fixedPole = SolveOnce(ws, chain, effective, target, reachRatio, it == 0 ? (Vector3?)null : fixedPole);
                     Vector3 end = ws.GetWorldPosition(chain.EndIndex);
                     Vector3 e = goal - end;
                     error = PoseMath.Length(e);
+                    if (error < bestError)
+                    {
+                        bestError = error;
+                        bestUpper = ws.GetLocalRotation(chain.UpperIndex);
+                        bestMid = ws.GetLocalRotation(chain.MidIndex);
+                        bestPass = it;
+                    }
                     if (error <= tolerance) break;
                     // 届かない場合は解き直しても変わらない
                     Vector3 a = ws.GetWorldPosition(chain.UpperIndex);
@@ -137,6 +159,12 @@ namespace Dennokoworks.DenAni.IK.Solvers
                     float d = PoseMath.Length(goal - a);
                     if (d >= (l1 + l2) * reachRatio || d <= Math.Abs(l1 - l2)) break;
                     effective += e;
+                }
+                if (bestPass >= 0 && bestError < error)
+                {
+                    ws.SetLocalRotation(chain.UpperIndex, bestUpper);
+                    ws.SetLocalRotation(chain.MidIndex, bestMid);
+                    error = bestError;
                 }
             }
 
@@ -152,14 +180,15 @@ namespace Dennokoworks.DenAni.IK.Solvers
             return error;
         }
 
-        private static void SolveOnce(IPoseWorkspace ws, LimbChain chain, Vector3 target, in LimbSolveTarget t, float reachRatio)
+        /// <summary>1 回解く。戻り値は使った曲げ方向（解き直しで使う）。</summary>
+        private static Vector3 SolveOnce(IPoseWorkspace ws, LimbChain chain, Vector3 target, in LimbSolveTarget t, float reachRatio, Vector3? fixedPole)
         {
             Vector3 a = ws.GetWorldPosition(chain.UpperIndex);
             Vector3 b = ws.GetWorldPosition(chain.MidIndex);
             Vector3 c = ws.GetWorldPosition(chain.EndIndex);
             float l1 = PoseMath.Length(b - a);
             float l2 = PoseMath.Length(c - b);
-            if (l1 < 1e-7f || l2 < 1e-7f) return;
+            if (l1 < 1e-7f || l2 < 1e-7f) return fixedPole ?? Vector3.zero;
 
             Quaternion parentRot = ws.GetWorldRotation(chain.ParentIndex);
             Vector3 toT = target - a;
@@ -170,7 +199,13 @@ namespace Dennokoworks.DenAni.IK.Solvers
             float maxD = (l1 + l2) * reachRatio;
             float dc = Math.Max(minD, Math.Min(maxD, d));
 
-            Vector3 pole = ComputePole(ws, chain, t, a, b, c, u, parentRot, l1);
+            Vector3 pole = Vector3.zero;
+            if (fixedPole.HasValue)
+            {
+                Vector3 p = PoseMath.RejectFrom(fixedPole.Value, u);
+                if (PoseMath.Length(p) > 1e-3f) pole = PoseMath.Normalize(p);
+            }
+            if (pole == Vector3.zero) pole = ComputePole(ws, chain, t, a, b, c, u, parentRot, l1);
             float cosA = (l1 * l1 + dc * dc - l2 * l2) / (2f * l1 * dc);
             cosA = Math.Max(-1f, Math.Min(1f, cosA));
             float sinA = (float)Math.Sqrt(Math.Max(0f, 1f - cosA * cosA));
@@ -191,6 +226,7 @@ namespace Dennokoworks.DenAni.IK.Solvers
             Vector3 c2 = ws.GetWorldPosition(chain.EndIndex);
             Quaternion q2 = PoseMath.FromTo(c2 - b2, endTarget - b2);
             ws.SetWorldRotation(chain.MidIndex, PoseMath.Mul(q2, ws.GetWorldRotation(chain.MidIndex)));
+            return pole;
         }
 
         /// <summary>曲げ方向（u に垂直な単位ベクトル）を求める。</summary>
@@ -211,6 +247,10 @@ namespace Dennokoworks.DenAni.IK.Solvers
                 if (PoseMath.Length(offset) > 1e-3f * l1)
                 {
                     p = PoseMath.RejectFrom(offset, u);
+                    // 逆に反っている（過伸展）ときは、同じ曲げ平面の曲げる側を使う。
+                    // ずれの側をそのまま使うと、ヒンジ軸を合わせるために上位ボーンが 180° ねじれる（フリップ）。
+                    Vector3 hinge = PoseMath.Rotate(ws.GetWorldRotation(chain.UpperIndex), chain.BendNormalUpperLocal);
+                    if (PoseMath.Dot(PoseMath.Cross(b - a, c - b), hinge) < 0f) p = -p;
                     found = PoseMath.Length(p) > 1e-4f * l1;
                     // 今の曲げ平面を保つ（スウィベル角は足さない。足すと解き直しのたびに回転が積み重なる）
                     if (found) return PoseMath.Normalize(p, PoseMath.AnyPerpendicular(u));
