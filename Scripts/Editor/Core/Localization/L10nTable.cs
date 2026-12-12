@@ -144,6 +144,20 @@ namespace Dennokoworks.DenAni.Editor.Core.Localization
             ["op.keyNotFound"] = ("キーが見つかりません", "Key not found."),
             ["op.keysBeyondLength"] = ("新しい長さより後ろにキーが {0} 個あります。削除しますか？", "{0} keys are beyond the new length. Delete them?"),
             ["op.pendingDiscarded"] = ("仮ポーズを破棄しました", "The pending pose was discarded."),
+
+            // ---- IK / 変換器を使うオペレーション（WP4） ----
+            ["cmd.fkRotate"] = ("ボーンの回転", "Rotate Bone"),
+            ["cmd.rangePinBake"] = ("区間ピン留めベイク", "Range Pin Bake"),
+            ["cmd.mirrorPose"] = ("ポーズの左右反転", "Mirror Pose"),
+            ["cmd.mirrorPaste"] = ("反転ペースト", "Mirror Paste"),
+            ["cmd.mirrorRange"] = ("キー範囲の左右反転", "Mirror Key Range"),
+            ["op.cancelled"] = ("キャンセルしました", "Cancelled."),
+            ["op.notHumanoid"] = ("Humanoid のアバターでないため使えません", "Not available because the avatar is not Humanoid."),
+            ["op.ikUnavailable"] = ("このアバターでは IK を使えません（必須のボーンがありません）", "IK is not available for this avatar (required bones are missing)."),
+            ["op.ikNoEffector"] = ("固定する手足を選んでください", "Select the hands or feet to pin."),
+            ["op.invalidRange"] = ("フレームの範囲が正しくありません", "Invalid frame range."),
+            ["op.ikNotConverged"] = ("{0} フレームで誤差が許容値を超えました（最大 {1:F2} mm）", "The error exceeded the tolerance on {0} frames (max {1:F2} mm)."),
+            ["backup.restoreFailed"] = ("バックアップを復元できませんでした", "Failed to restore the backup."),
         };
     }
 }

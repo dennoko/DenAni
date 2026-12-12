@@ -259,8 +259,11 @@ namespace Dennokoworks.DenAni.Editor.Core.Session
         public static AnimationClip CreateDerivedClip(AnimationClip source, string assetPath)
         {
             if (source == null) throw new ArgumentNullException(nameof(source));
-            var path = AssetDatabase.GenerateUniqueAssetPath(EnsureAnimExtension(assetPath));
-            EnsureFolder(Path.GetDirectoryName(path)?.Replace('\\', '/'));
+            // フォルダを先に作る（GenerateUniqueAssetPath は存在しないフォルダでは空を返す）
+            var requested = EnsureAnimExtension(assetPath);
+            EnsureFolder(Path.GetDirectoryName(requested)?.Replace('\\', '/'));
+            var path = AssetDatabase.GenerateUniqueAssetPath(requested);
+            if (string.IsNullOrEmpty(path)) throw new IOException("Invalid asset path: " + requested);
             var sourcePath = AssetDatabase.GetAssetPath(source);
             if (AssetDatabase.IsMainAsset(source) && sourcePath.EndsWith(".anim", StringComparison.OrdinalIgnoreCase))
             {
@@ -277,8 +280,11 @@ namespace Dennokoworks.DenAni.Editor.Core.Session
         /// <summary>新規クリップを作る。</summary>
         public static AnimationClip CreateNewClip(string assetPath, float frameRate)
         {
-            var path = AssetDatabase.GenerateUniqueAssetPath(EnsureAnimExtension(assetPath));
-            EnsureFolder(Path.GetDirectoryName(path)?.Replace('\\', '/'));
+            // フォルダを先に作る（GenerateUniqueAssetPath は存在しないフォルダでは空を返す）
+            var requested = EnsureAnimExtension(assetPath);
+            EnsureFolder(Path.GetDirectoryName(requested)?.Replace('\\', '/'));
+            var path = AssetDatabase.GenerateUniqueAssetPath(requested);
+            if (string.IsNullOrEmpty(path)) throw new IOException("Invalid asset path: " + requested);
             var clip = new AnimationClip { frameRate = frameRate > 0f ? frameRate : ClipDocument.DefaultFrameRate };
             AssetDatabase.CreateAsset(clip, path);
             AssetDatabase.SaveAssetIfDirty(clip);

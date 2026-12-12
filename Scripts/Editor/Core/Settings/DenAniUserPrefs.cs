@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Dennokoworks.DenAni.Editor.Core.Localization;
 using UnityEditor;
+using L10n = Dennokoworks.DenAni.Editor.Core.Localization.L10n;
 
 namespace Dennokoworks.DenAni.Editor.Core.Settings
 {

@@ -190,6 +190,9 @@ namespace Dennokoworks.DenAni.Editor.Core.Persistence
             result.Sort((a, b) =>
             {
                 int c = b.CreatedUtc.CompareTo(a.CreatedUtc);
+                if (c != 0) return c;
+                // 同じ秒のバックアップは "-1"、"-2" … の接尾辞が付くので、長い名前ほど新しい
+                c = b.FilePath.Length.CompareTo(a.FilePath.Length);
                 return c != 0 ? c : string.CompareOrdinal(b.FilePath, a.FilePath);
             });
             return result;
@@ -312,13 +315,23 @@ namespace Dennokoworks.DenAni.Editor.Core.Persistence
             if (entry == null) throw new ArgumentNullException(nameof(entry));
             if (string.IsNullOrEmpty(destAssetPath)) throw new ArgumentException("destAssetPath is required.", nameof(destAssetPath));
             if (!entry.Exists) return null;
-            var path = AssetDatabase.GenerateUniqueAssetPath(destAssetPath.Replace('\\', '/'));
+            destAssetPath = destAssetPath.Replace('\\', '/');
+            // フォルダは AssetDatabase で作る（GenerateUniqueAssetPath は存在しないフォルダでは空を返す）
+            EnsureAssetFolder(Path.GetDirectoryName(destAssetPath)?.Replace('\\', '/'));
+            var path = AssetDatabase.GenerateUniqueAssetPath(destAssetPath);
+            if (string.IsNullOrEmpty(path)) return null;
             var abs = ToAbsolutePath(path);
-            var dir = Path.GetDirectoryName(abs);
-            if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
             File.Copy(entry.FilePath, abs, false);
             AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceUpdate);
             return path;
+        }
+
+        private static void EnsureAssetFolder(string folder)
+        {
+            if (string.IsNullOrEmpty(folder) || AssetDatabase.IsValidFolder(folder)) return;
+            var parent = Path.GetDirectoryName(folder)?.Replace('\\', '/');
+            EnsureAssetFolder(parent);
+            AssetDatabase.CreateFolder(parent, Path.GetFileName(folder));
         }
 
         /// <summary>復旧ジャーナルのフォルダ。</summary>
