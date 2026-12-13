@@ -10,6 +10,7 @@ namespace Dennokoworks.DenAni.Editor.UI.Scene
     /// Scene ビューのツールの切り替えと描画（ARCHITECTURE.md §11.4）。
     /// SceneView.duringSceneGui から、補助描画（<see cref="ISceneOverlay"/>）と有効なツール（<see cref="ISceneTool"/>）を呼ぶ。
     /// セッションが Active でなければ何もしない（ツールは無効にする）。有効なツールの ID は SessionState に置く。
+    /// セッションが始まったら、ポーズツール（<see cref="PoseTool"/>）を有効にし、Scene ビューでアバターを画面に収める（UI_UX_PLAN.md §4.8）。
     /// </summary>
     [InitializeOnLoad]
     public static class SceneToolHost
@@ -21,7 +22,60 @@ namespace Dennokoworks.DenAni.Editor.UI.Scene
         static SceneToolHost()
         {
             SceneView.duringSceneGui += OnSceneGUI;
-            SessionHost.CurrentChanged += _ => Deactivate();
+            SessionHost.CurrentChanged += OnCurrentChanged;
+        }
+
+        /// <summary>セッションの開始時にポーズツールを有効にし、アバターを画面に収めるか（既定 true。テストで止める）。</summary>
+        public static bool AutoActivateOnSessionStart = true;
+
+        private static void OnCurrentChanged(EditSession session)
+        {
+            Deactivate();
+            SceneDragState.Reset();
+            if (session == null || !AutoActivateOnSessionStart) return;
+            SetActiveTool(PoseTool.ToolId);
+            // 開始の処理（プレビューの開始など）が終わってから収める
+            EditorApplication.delayCall += () =>
+            {
+                if (SessionService.Current != session || session.Avatar == null || !session.Avatar.IsAlive) return;
+                FrameAvatar(session.Avatar.Root);
+            };
+        }
+
+        /// <summary>アバターを最後に使った Scene ビューの画面に収める。収めたら true。</summary>
+        public static bool FrameAvatar(GameObject root)
+        {
+            var view = SceneView.lastActiveSceneView;
+            if (view == null || !TryGetAvatarBounds(root, out var bounds)) return false;
+            view.Frame(bounds, false);
+            view.Repaint();
+            return true;
+        }
+
+        /// <summary>
+        /// アバターの範囲（有効な Renderer の範囲の合計。Renderer が無ければ Transform の位置の範囲を少し広げたもの）。root が無ければ false。
+        /// </summary>
+        public static bool TryGetAvatarBounds(GameObject root, out Bounds bounds)
+        {
+            bounds = default;
+            if (root == null) return false;
+            bool any = false;
+            foreach (var r in root.GetComponentsInChildren<Renderer>())
+            {
+                if (r == null || !r.enabled || r is ParticleSystemRenderer) continue;
+                if (!any) bounds = r.bounds;
+                else bounds.Encapsulate(r.bounds);
+                any = true;
+            }
+            if (any) return true;
+            foreach (var t in root.GetComponentsInChildren<Transform>())
+            {
+                if (!any) bounds = new Bounds(t.position, Vector3.zero);
+                else bounds.Encapsulate(t.position);
+                any = true;
+            }
+            if (any) bounds.Expand(0.2f);
+            return any;
         }
 
         /// <summary>有効なツールが変わったとき。</summary>

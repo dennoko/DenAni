@@ -141,7 +141,91 @@ namespace Dennokoworks.DenAni.Editor.UI.Scene
             return null;
         }
 
-        /// <summary>ボーンのクリック用のボタンを描く。クリックされたら選択して true。</summary>
+        /// <summary>
+        /// 複数のボーンをまとめて選ぶ（部位の選択など）。activeHumanBone を選択の中心（回転リングを出すボーン）にする。
+        /// トラックの選択も、それらのボーンのトラックにする。additive なら今の選択に足す。
+        /// </summary>
+        public static void SelectMany(EditSession session, IEnumerable<SceneBone> bones, int activeHumanBone = SelectionState.NoHumanBone, bool additive = false)
+        {
+            if (session == null || bones == null) return;
+            var sel = session.Viewport.Selection;
+            var paths = new List<string>();
+            var tracks = new List<TrackId>();
+            if (additive)
+            {
+                paths.AddRange(sel.BonePaths);
+                tracks.AddRange(sel.Tracks);
+            }
+            SceneBone active = null;
+            foreach (var b in bones)
+            {
+                if (b == null) continue;
+                if (!paths.Contains(b.Path)) paths.Add(b.Path);
+                CollectTracks(session.Document, b, tracks);
+                if (b.HumanBone == activeHumanBone && activeHumanBone >= 0) active = b;
+            }
+            // GetSelected は最後のパスを使うので、中心のボーンを最後に置く
+            if (active != null)
+            {
+                paths.Remove(active.Path);
+                paths.Add(active.Path);
+            }
+            sel.SetBones(paths, active != null ? active.HumanBone : SelectionState.NoHumanBone);
+            sel.SetTracks(tracks);
+        }
+
+        /// <summary>ボーンが選ばれているか（選んだパスに含まれるか、選択の中心の Humanoid のボーン）。</summary>
+        public static bool IsSelected(SelectionState selection, SceneBone bone)
+        {
+            if (selection == null || bone == null) return false;
+            if (bone.HumanBone >= 0 && selection.ActiveHumanBone == bone.HumanBone) return true;
+            var paths = selection.BonePaths;
+            for (int i = 0; i < paths.Count; i++) if (paths[i] == bone.Path) return true;
+            return false;
+        }
+
+        /// <summary>ボーンの状態（<see cref="BoneStateQuery"/>。Humanoid はボーンの Muscle、Generic はパス）。</summary>
+        public static BoneStatus GetState(BoneStateQuery query, SceneBone bone)
+        {
+            if (query == null || bone == null) return BoneStatus.None;
+            return bone.HumanBone >= 0 ? query.GetHumanBoneState((HumanBodyBones)bone.HumanBone) : query.GetPathState(bone.Path);
+        }
+
+        /// <summary>点の半径（ワールド。HandleUtility.GetHandleSize に対する比）。</summary>
+        public const float PointSize = 0.05f;
+
+        /// <summary>
+        /// ボーンの点を状態の色で描く（Repaint のときだけ。UI_UX_PLAN.md §4.3）。
+        /// 未登録の変更 = 赤系で大きく、選択 = 橙、通常 = 水色の半透明。今のフレームのキーは黄の縁。hover のボーンは少し大きく描く。
+        /// </summary>
+        public static void DrawPoints(ToolContext context, SceneBone hover = null)
+        {
+            if (Event.current == null || Event.current.type != EventType.Repaint) return;
+            var session = context.Session;
+            var bones = Get(session.Avatar);
+            var query = BoneStateQuery.For(session);
+            var sel = session.Viewport.Selection;
+            var cam = Camera.current;
+            var normal = cam != null ? -cam.transform.forward : Vector3.forward;
+            var old = Handles.color;
+            foreach (var b in bones)
+            {
+                if (b.Transform == null) continue;
+                var pos = b.Transform.position;
+                var style = PoseToolMath.ResolveBoneStyle(GetState(query, b), IsSelected(sel, b));
+                float r = HandleUtility.GetHandleSize(pos) * PointSize * style.Scale * (b == hover ? 1.3f : 1f);
+                Handles.color = style.Fill;
+                Handles.DrawSolidDisc(pos, normal, r);
+                if (style.KeyRim)
+                {
+                    Handles.color = UiColors.Keyed;
+                    Handles.DrawWireDisc(pos, normal, r * 1.35f, 2f);
+                }
+            }
+            Handles.color = old;
+        }
+
+        /// <summary>ボーンのクリック用のボタンを描く。クリックされたら選択して true（旧 SelectTool / FkTool 用）。</summary>
         public static bool DrawPickButtons(ToolContext context)
         {
             var bones = Get(context.Session.Avatar);
@@ -152,7 +236,7 @@ namespace Dennokoworks.DenAni.Editor.UI.Scene
                 if (b.Transform == null) continue;
                 var pos = b.Transform.position;
                 float size = HandleUtility.GetHandleSize(pos) * 0.04f;
-                Handles.color = b == selected ? new Color(1f, 0.6f, 0.15f) : new Color(0.3f, 0.8f, 1f, 0.8f);
+                Handles.color = b == selected ? UiColors.Selected : UiColors.Normal;
                 if (Handles.Button(pos, Quaternion.identity, size, size * 1.5f, Handles.SphereHandleCap))
                 {
                     Select(context.Session, b, Event.current.shift);
@@ -176,17 +260,21 @@ namespace Dennokoworks.DenAni.Editor.UI.Scene
             var session = context.Session;
             if (session == null) return;
             var bones = SceneBones.Get(session.Avatar);
-            var selected = SceneBones.GetSelected(session);
-            var normal = new Color(0.3f, 0.8f, 1f, 0.7f);
-            var highlight = new Color(1f, 0.6f, 0.15f, 1f);
+            var query = BoneStateQuery.For(session);
+            var sel = session.Viewport.Selection;
+            var old = Handles.color;
             foreach (var b in bones)
             {
                 if (b.Transform == null || b.Parent < 0) continue;
-                var parent = bones[b.Parent].Transform;
+                var parentBone = bones[b.Parent];
+                var parent = parentBone.Transform;
                 if (parent == null) continue;
-                Handles.color = b == selected || bones[b.Parent] == selected ? highlight : normal;
-                Handles.DrawLine(parent.position, b.Transform.position);
+                // 線は親のボーン（それを回すボーン）の状態で描く
+                var style = PoseToolMath.ResolveBoneStyle(SceneBones.GetState(query, parentBone), SceneBones.IsSelected(sel, parentBone));
+                Handles.color = style.Fill;
+                Handles.DrawLine(parent.position, b.Transform.position, style.LineThickness);
             }
+            Handles.color = old;
         }
     }
 }
