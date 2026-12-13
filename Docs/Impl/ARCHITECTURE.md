@@ -133,9 +133,9 @@ Assets/dennokoworks/DenAni/
 │  └─ Editor/
 │     ├─ Core/                        Dennokoworks.DenAni.Editor.Core.asmdef
 │     │  ├─ Compat/  Session/  Lifecycle/  Operations/  Preview/  Playables/
-│     │  ├─ ClipIO/  Export/  Persistence/  Settings/  Localization/（C# の静的な表）  Extensibility/
+│     │  ├─ ClipIO/  Export/  Persistence/  Settings/  Localization/（C# の静的な表）  Extensibility/  Vrc/（SDK 非依存の VRC 判定）
 │     ├─ UI/                          Dennokoworks.DenAni.Editor.UI.asmdef
-│     │  ├─ Shell/  Timeline/  Panels/  SceneTools/  Shortcuts/  Extensibility/  Styles/
+│     │  ├─ Window/（シェル・タイムライン・カーブ）  Panels/  Scene/（ツール・オーバーレイ・ショートカット）  Extensibility/
 │     ├─ Features/                    Dennokoworks.DenAni.Editor.Features.asmdef（P2 以降、1 アセンブリ）
 │     │  ├─ Layers/  OnionSkin/  Reduction/  FootIk/  PlayPreview/  Colliders/  Fbik/
 │     └─ VRC/                         Dennokoworks.DenAni.Editor.VRC.asmdef
@@ -1025,5 +1025,11 @@ NFR-TEST-03 の組み合わせを、リリースの前に手動で回す。
 | Muscle 名の表を Model（`HumanoidChannelNaming`）に置いた | `ChannelId` の文字列表現を Model だけで検証するため。`MuscleMap` はこの表と `HumanTrait` を対応付ける | Handoff/WP1.md |
 | TrackGroup をトラックから導出する（自動の規則と `Track.CustomGroup`） | グループの状態を別に持つと、トラックの追加・削除と整合が崩れるため | Handoff/WP1.md |
 | Unity 外のコンパイル確認（`BuildCheck~/buildcheck.py`） | Unity を起動せずに構文を確認し、純ロジック層の `UnityEditor` 非参照と `UNITY_6000` の Compat 外使用をビルド時にも検出するため | §3.3 |
+| SceneView のショートカットは `IShortcutToolContext` を使わず SceneView コンテキストに登録し、DenAni ツールが有効なときだけ DenAni の履歴に回す | Unity 2022.3 では `IShortcutToolContext` と `ShortcutManager.RegisterContext` が公開されていないため | Handoff/WP4.md |
+| VRC 関連のうち SDK を必要としない部分（PhysBone の網羅判定、WD の混在走査、エミュレータの型名）は `Editor.Core/Vrc` に置き、SDK 依存部分だけ `Editor.VRC` に置く | テストアセンブリは VRC を参照できず、VRC は Features を参照できないため | Handoff/WP5a.md |
+| `ChangeSet.RecordChannelChanged(ChannelId)` を追加した | レイヤーの変更で影響チャネルを差分コンパイルに伝えるため | Handoff/WP5a.md |
+| セッションを閉じる前の確認を `ISessionCloseGuard`（Core）として拡張点にし、レイヤーの警告は Features 側の実装で出す | Core から Features を参照せずに、セッションだけにあるレイヤーが失われることを警告するため | Handoff/WP5b.md |
+| VRC チェックのパネルは `Editor.VRC` ではなく Features に置き、検証器が登録されているとき（SDK があるとき）だけ表示する | VRC の asmdef は UI を参照しないため | Handoff/WP5b.md |
+| `OperationResult` に公開のファクトリを追加し、`FeatureOperationResult` はその薄いアダプタにした | 結果の型を 1 つにそろえるため | Handoff/WP5b.md |
 
 各作業単位の詳しい逸脱は `Docs/Impl/Handoff/WP<n>.md` を参照。
