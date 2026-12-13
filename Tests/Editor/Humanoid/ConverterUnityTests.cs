@@ -157,24 +157,46 @@ namespace Dennokoworks.DenAni.Tests.Humanoid
             Assert.Less(PoseMath.Angle(custom, ws.GetLocalRotation(ear)), 1e-6f, "non-humanoid bones are not written by the converter");
         }
 
-        /// <summary>Muscle を全部 0 にすると、A ポーズのアバターでも T ポーズ（腕が水平）になる。</summary>
+        /// <summary>
+        /// Muscle は初期姿勢に依らない: 同じ Muscle を与えると、T ポーズと A ポーズのアバターで同じ姿勢になる。
+        /// （Muscle が全部 0 の姿勢は T ポーズではなく、腕を斜め下に下ろした姿勢。Unity 上のテストで確認した）
+        /// </summary>
         [Test]
-        public void ProxyConverter_ZeroMuscles_GiveTPose_ForAPoseAvatar()
+        public void ProxyConverter_SameMuscles_GiveSamePose_ForTPoseAndAPoseAvatars()
         {
-            var avatar = m_Cleanup.Add(TestAvatarFactory.CreateAPose());
-            var converter = m_Cleanup.Add(avatar.CreateProxyConverter());
-            var ws = converter.CreateWorkspace();
-            var pose = converter.ToMuscles(ws);
-            // A ポーズの腕の下げ方が肩と上腕のどちらの Muscle に入るかはアバターの記述しだいなので、ここでは値を記録するだけにする
-            string aPose = $"A pose: Shoulder Down-Up {pose.Muscles[MuscleIndex("Left Shoulder Down-Up")]:F3}, Arm Down-Up {pose.Muscles[MuscleIndex("Left Arm Down-Up")]:F3}";
-            TestContext.WriteLine(aPose);
-            System.Array.Clear(pose.Muscles, 0, pose.Muscles.Length);
-            converter.MusclesToWorkspace(pose, ws);
-            Vector3 shoulder = ws.GetWorldPosition(avatar.IndexOf(HumanBodyBones.LeftUpperArm));
-            Vector3 hand = ws.GetWorldPosition(avatar.IndexOf(HumanBodyBones.LeftHand));
-            Vector3 dir = PoseMath.Normalize(hand - shoulder);
-            Assert.Less(Mathf.Abs(dir.y), 0.15f, $"arm should be (nearly) horizontal, dir {dir} ({aPose})");
-            Assert.Less(dir.x, -0.9f, "left arm points to -X");
+            var tAvatar = m_Cleanup.Add(TestAvatarFactory.CreateTPose());
+            var aAvatar = m_Cleanup.Add(TestAvatarFactory.CreateAPose());
+            var tConv = m_Cleanup.Add(tAvatar.CreateProxyConverter());
+            var aConv = m_Cleanup.Add(aAvatar.CreateProxyConverter());
+            var tWs = tConv.CreateWorkspace();
+            var aWs = aConv.CreateWorkspace();
+
+            int armDownUp = MuscleIndex("Left Arm Down-Up");
+            var tRest = tConv.ToMuscles(tWs);
+            var aRest = aConv.ToMuscles(aWs);
+            string rest = $"rest Arm Down-Up: T {tRest.Muscles[armDownUp]:F3}, A {aRest.Muscles[armDownUp]:F3}";
+            Assert.Greater(tRest.Muscles[armDownUp] - aRest.Muscles[armDownUp], 0.2f, "the T pose has the arm higher than the A pose: " + rest);
+
+            var rng = new TestRandom(50);
+            for (int trial = 0; trial < 3; trial++)
+            {
+                var pose = tRest.Clone();
+                for (int i = 0; i < pose.Muscles.Length; i++) pose.Muscles[i] = trial == 0 ? 0f : rng.Range(-0.5f, 0.5f);
+                tConv.MusclesToWorkspace(pose, tWs);
+                aConv.MusclesToWorkspace(pose, aWs);
+                foreach (var (from, to) in new[]
+                         {
+                             (HumanBodyBones.LeftUpperArm, HumanBodyBones.LeftHand),
+                             (HumanBodyBones.RightUpperArm, HumanBodyBones.RightHand),
+                             (HumanBodyBones.LeftUpperLeg, HumanBodyBones.LeftFoot),
+                         })
+                {
+                    Vector3 dt = PoseMath.Normalize(tWs.GetWorldPosition(tAvatar.IndexOf(to)) - tWs.GetWorldPosition(tAvatar.IndexOf(from)));
+                    Vector3 da = PoseMath.Normalize(aWs.GetWorldPosition(aAvatar.IndexOf(to)) - aWs.GetWorldPosition(aAvatar.IndexOf(from)));
+                    float angle = Mathf.Acos(Mathf.Clamp(PoseMath.Dot(dt, da), -1f, 1f)) * Mathf.Rad2Deg;
+                    Assert.Less(angle, 2f, $"trial {trial}: {from}->{to} T {dt} vs A {da} ({rest})");
+                }
+            }
         }
 
         [Test]
