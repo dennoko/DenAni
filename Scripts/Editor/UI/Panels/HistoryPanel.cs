@@ -12,11 +12,13 @@ namespace Dennokoworks.DenAni.Editor.UI.Panels
     /// 履歴のパネル（P1-HIS-02）: DenAni の履歴（コマンドの一覧）。行をクリックするとその状態まで戻す・進める（<c>CommandBus.MoveTo</c>）。
     /// </summary>
     [DenAniExtension("denani.panel.history", Order = 50)]
-    public sealed class HistoryPanel : IPanelProvider
+    public sealed class HistoryPanel : IPanelProvider, IPanelCategory
     {
         public const string PanelId = "denani.panel.history";
 
         public string Id => PanelId;
+        /// <summary>右パネルのグループ（UI_UX_PLAN.md §4.7）。</summary>
+        public PanelCategory Category => PanelCategory.Utility;
         public string TitleKey => "ui.panel.history";
         public PanelPlacement Placement => PanelPlacement.Right;
         public int Order => 50;

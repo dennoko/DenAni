@@ -17,11 +17,13 @@ namespace Dennokoworks.DenAni.Editor.UI.Panels
     /// 復元は <see cref="BackupOperations.RestoreToTarget"/>（ファイルを置き換えてドキュメントを読み直す。Undo の履歴は消える）。
     /// </summary>
     [DenAniExtension("denani.panel.backup", Order = 60)]
-    public sealed class BackupPanel : IPanelProvider
+    public sealed class BackupPanel : IPanelProvider, IPanelCategory
     {
         public const string PanelId = "denani.panel.backup";
 
         public string Id => PanelId;
+        /// <summary>右パネルのグループ（UI_UX_PLAN.md §4.7）。</summary>
+        public PanelCategory Category => PanelCategory.Utility;
         public string TitleKey => "ui.panel.backup";
         public PanelPlacement Placement => PanelPlacement.Right;
         public int Order => 60;

@@ -16,12 +16,14 @@ namespace Dennokoworks.DenAni.Editor.UI.Panels
     /// IK のパネル（P1-IK-01〜08）: Scene ビューの IK ツールの切り替えと設定、区間ピン留めベイク。
     /// </summary>
     [DenAniExtension("denani.panel.ik", Order = 10)]
-    public sealed class IkPanel : IPanelProvider
+    public sealed class IkPanel : IPanelProvider, IPanelCategory
     {
         public const string PanelId = "denani.panel.ik";
         private static readonly IkEffector[] s_Effectors = { IkEffector.LeftHand, IkEffector.RightHand, IkEffector.LeftFoot, IkEffector.RightFoot };
 
         public string Id => PanelId;
+        /// <summary>右パネルのグループ（UI_UX_PLAN.md §4.7）。</summary>
+        public PanelCategory Category => PanelCategory.Create;
         public string TitleKey => "ui.panel.ik";
         public PanelPlacement Placement => PanelPlacement.Right;
         public int Order => 10;
@@ -40,7 +42,7 @@ namespace Dennokoworks.DenAni.Editor.UI.Panels
             }
 
             var settings = IkToolState.Settings;
-            var useTool = new Toggle(UiText.Get("ui.ik.tool")) { value = SceneToolHost.ActiveToolId == IkTool.ToolId };
+            var useTool = new Toggle(UiText.Get("ui.ik.tool")) { value = SceneToolHost.ActiveToolId == IkTool.ToolId, tooltip = UiText.Get("ui.ik.tool.tooltip") };
             useTool.RegisterValueChangedCallback(e => SceneToolHost.SetActiveTool(e.newValue ? IkTool.ToolId : string.Empty));
             Action sync = () => useTool.SetValueWithoutNotify(SceneToolHost.ActiveToolId == IkTool.ToolId);
             SceneToolHost.ActiveToolChanged += sync;
@@ -72,11 +74,11 @@ namespace Dennokoworks.DenAni.Editor.UI.Panels
             var row = PanelUtil.Row();
             for (int i = 0; i < s_Effectors.Length; i++)
             {
-                effectors[i] = new Toggle(UiText.Get("ui.ik.effector." + s_Effectors[i])) { value = i >= 2 };
+                effectors[i] = new Toggle(UiText.Get("ui.ik.effector." + s_Effectors[i])) { value = i >= 2, tooltip = UiText.Get("ui.ik.bake.effector.tooltip") };
                 row.Add(effectors[i]);
             }
             root.Add(row);
-            var pinRotation = new Toggle(UiText.Get("ui.ik.bake.pinRotation")) { value = true };
+            var pinRotation = new Toggle(UiText.Get("ui.ik.bake.pinRotation")) { value = true, tooltip = UiText.Get("ui.ik.bake.pinRotation.tooltip") };
             root.Add(pinRotation);
             root.Add(new Button(() =>
             {
@@ -91,13 +93,13 @@ namespace Dennokoworks.DenAni.Editor.UI.Panels
                 };
                 for (int i = 0; i < s_Effectors.Length; i++) if (effectors[i].value) request.Effectors.Add(s_Effectors[i]);
                 RunBake(context, request);
-            }) { text = UiText.Get("ui.ik.bake.run") });
+            }) { text = UiText.Get("ui.ik.bake.run"), tooltip = UiText.Get("ui.ik.bake.run.tooltip") });
             return root;
         }
 
         private static Toggle BoolField(string key, bool value, Action<bool> set)
         {
-            var t = new Toggle(UiText.Get(key)) { value = value };
+            var t = new Toggle(UiText.Get(key)) { value = value, tooltip = UiText.Get(key + ".tooltip") };
             t.RegisterValueChangedCallback(e => set(e.newValue));
             return t;
         }

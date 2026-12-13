@@ -11,14 +11,13 @@ namespace Dennokoworks.DenAni.Editor.UI.Panels
     /// <summary>パネルの共通の処理。</summary>
     public static class PanelUtil
     {
-        /// <summary>チャンネルの今の値（仮ポーズ → トラックの評価 → fallback）。</summary>
+        /// <summary>チャンネルの今の値（仮ポーズ → トラックの評価（作業モードに従う。ブロッキングはステップ評価）→ fallback）。</summary>
         public static float CurrentValue(PanelContext context, ChannelId channel, float fallback = 0f)
         {
             var session = context?.Session;
             if (session == null) return fallback;
             if (session.Overrides.TryGetOverride(channel, out float v)) return v;
-            if (session.Document.TryGetTrackByChannel(channel, out var track) && !track.Passthrough && track.Curve.Count > 0)
-                return track.Curve.Evaluate(context.CurrentTime);
+            if (session.CreateSampler().TryEvaluate(channel, context.CurrentTime, out v)) return v;
             return fallback;
         }
 
@@ -48,12 +47,27 @@ namespace Dennokoworks.DenAni.Editor.UI.Panels
                 session.Overrides.SetInteraction(toValues(e.newValue));
                 if (!pointerDown) Commit(context);
             });
-            context.Changed += change =>
+            Action<PanelChange> onChanged = change =>
             {
                 if (pointerDown) return;
-                if ((change & (PanelChange.Document | PanelChange.Time | PanelChange.Overrides)) != 0)
+                if ((change & (PanelChange.Document | PanelChange.Time | PanelChange.Overrides | PanelChange.WorkMode)) != 0)
                     slider.SetValueWithoutNotify(getCurrent());
             };
+            context.Changed += onChanged;
+            // 作り直しで外されたスライダー（選んだボーンのスライダーなど）は購読をやめる。付け直されたら購読し直す
+            slider.RegisterCallback<DetachFromPanelEvent>(_ => context.Changed -= onChanged);
+            slider.RegisterCallback<AttachToPanelEvent>(_ =>
+            {
+                context.Changed -= onChanged;
+                context.Changed += onChanged;
+                if (!pointerDown) slider.SetValueWithoutNotify(getCurrent());
+            });
+        }
+
+        /// <summary>ツールチップ付きのボタン。</summary>
+        public static Button MakeButton(string text, string tooltip, Action onClick)
+        {
+            return new Button(onClick) { text = text, tooltip = tooltip };
         }
 
         /// <summary>Interaction 層を確定し、警告を通知する。</summary>

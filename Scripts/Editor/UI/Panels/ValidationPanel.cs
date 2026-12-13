@@ -16,13 +16,15 @@ namespace Dennokoworks.DenAni.Editor.UI.Panels
     /// 最後の保存の結果、セッションの通知を一覧にする。チャンネルのある項目はクリックでそのトラックを選び、Fix があれば修正ボタンを出す。
     /// </summary>
     [DenAniExtension("denani.panel.validation", Order = 40)]
-    public sealed class ValidationPanel : IPanelProvider
+    public sealed class ValidationPanel : IPanelProvider, IPanelCategory
     {
         public const string PanelId = "denani.panel.validation";
         private static readonly List<ValidationIssue> s_Notices = new List<ValidationIssue>();
         private static SessionRuntime s_Subscribed;
 
         public string Id => PanelId;
+        /// <summary>右パネルのグループ（UI_UX_PLAN.md §4.7）。</summary>
+        public PanelCategory Category => PanelCategory.Output;
         public string TitleKey => "ui.panel.validation";
         public PanelPlacement Placement => PanelPlacement.Right;
         public int Order => 40;

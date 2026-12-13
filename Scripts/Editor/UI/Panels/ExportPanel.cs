@@ -17,15 +17,17 @@ namespace Dennokoworks.DenAni.Editor.UI.Panels
     /// VRC 向け書き出しのパネル（P1-VRC-01〜03）。Core の <see cref="ExportService"/> だけを使う（VRC SDK に依存しない）。
     /// プロファイル、フォルダ、ファイル名、対象外のチャンネルの除外を選んで書き出し、検査の結果と書いたファイルを表示する。
     /// </summary>
-    [DenAniExtension("denani.panel.export", Order = 30)]
-    public sealed class ExportPanel : IPanelProvider
+    [DenAniExtension("denani.panel.export", Order = 45)]
+    public sealed class ExportPanel : IPanelProvider, IPanelCategory
     {
         public const string PanelId = "denani.panel.export";
 
         public string Id => PanelId;
+        /// <summary>右パネルのグループ（UI_UX_PLAN.md §4.7）。</summary>
+        public PanelCategory Category => PanelCategory.Output;
         public string TitleKey => "ui.panel.export";
         public PanelPlacement Placement => PanelPlacement.Right;
-        public int Order => 30;
+        public int Order => 45;
         public bool IsAvailable(EditSession session) => session != null;
 
         public VisualElement Create(PanelContext context)

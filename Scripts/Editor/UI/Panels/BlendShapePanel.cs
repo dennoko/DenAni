@@ -14,11 +14,13 @@ namespace Dennokoworks.DenAni.Editor.UI.Panels
     /// 名前で絞り込める。スライダーの操作はポーズのパネルと同じ（Interaction → 確定）。
     /// </summary>
     [DenAniExtension("denani.panel.blendShape", Order = 20)]
-    public sealed class BlendShapePanel : IPanelProvider
+    public sealed class BlendShapePanel : IPanelProvider, IPanelCategory
     {
         public const string PanelId = "denani.panel.blendShape";
 
         public string Id => PanelId;
+        /// <summary>右パネルのグループ（UI_UX_PLAN.md §4.7）。</summary>
+        public PanelCategory Category => PanelCategory.Create;
         public string TitleKey => "ui.panel.blendShape";
         public PanelPlacement Placement => PanelPlacement.Right;
         public int Order => 20;
