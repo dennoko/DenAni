@@ -102,8 +102,7 @@ namespace Dennokoworks.DenAni.Humanoid.Conversion
                     if (i == 0)
                     {
                         rootObject = go;
-                        t.SetPositionAndRotation(defs[i].LocalPosition, defs[i].LocalRotation);
-                        t.localScale = defs[i].LocalScale;
+                        PlaceRootAtOrigin(t);
                     }
                     else
                     {
@@ -168,8 +167,7 @@ namespace Dennokoworks.DenAni.Humanoid.Conversion
                 var t = m_Transforms[i];
                 if (i == 0)
                 {
-                    t.SetPositionAndRotation(workspace.GetLocalPosition(0), workspace.GetLocalRotation(0));
-                    t.localScale = workspace.GetLocalScale(0);
+                    PlaceRootAtOrigin(t);
                 }
                 else
                 {
@@ -178,6 +176,17 @@ namespace Dennokoworks.DenAni.Humanoid.Conversion
                     t.localScale = workspace.GetLocalScale(i);
                 }
             }
+        }
+
+        /// <summary>
+        /// プロキシのルートは常に原点・回転なし・スケール 1 に置く。HumanPose の BodyPosition / BodyRotation は
+        /// アバターのルートから見た値（クリップの RootT / RootQ と同じ空間）になり、ルートの配置に左右されない。
+        /// （ルートを動かすと GetHumanPose と SetHumanPose で座標系が一致しないことを Unity 上のテストで確認した）
+        /// </summary>
+        private static void PlaceRootAtOrigin(Transform root)
+        {
+            root.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
+            root.localScale = Vector3.one;
         }
 
         /// <summary>プロキシの Transform のローカル値を作業領域に書く（指定したボーンだけ。ルートは書かない）。</summary>
