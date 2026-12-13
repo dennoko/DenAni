@@ -11,6 +11,7 @@ using Dennokoworks.DenAni.Editor.Core.Persistence;
 using Dennokoworks.DenAni.Editor.Core.Playables;
 using Dennokoworks.DenAni.Editor.Core.Preview;
 using Dennokoworks.DenAni.Editor.Core.Session;
+using Dennokoworks.DenAni.Editor.Core.Settings;
 using Dennokoworks.DenAni.Model.Channels;
 using Dennokoworks.DenAni.Model.Commands;
 using Dennokoworks.DenAni.Model.Compilation;
@@ -686,6 +687,36 @@ namespace Dennokoworks.DenAni.Tests.Core
             Assert.IsNull(SessionService.Current);
             Assert.AreEqual(0, ManagedPlayableGraph.LiveCountFor(m_Tag));
             SceneStateSnapshot.Capture(avatar.Root).AssertEquals(before, "after the session");
+        }
+
+        [Test]
+        public void Start_UsesTheDefaultWorkMode_OrTheRequestedOne()
+        {
+            var avatar = CreateGenericAvatar();
+            var clip = PropClip("WorkMode");
+            DenAniUserPrefs.Store = new MemoryPrefsStore();
+            try
+            {
+                DenAniUserPrefs.DefaultWorkMode = WorkMode.Refine;
+                var result = SessionService.Start(new SessionStartRequest { Avatar = avatar.Root, Clip = clip, Mode = EditTargetMode.Direct, Options = Options() });
+                Assert.IsTrue(result.Success, result.ErrorKey);
+                Assert.AreEqual(WorkMode.Refine, result.Session.Viewport.WorkMode);
+                Assert.IsTrue(SessionService.Close());
+
+                DenAniUserPrefs.DefaultWorkMode = WorkMode.Blocking;
+                result = SessionService.Start(new SessionStartRequest { Avatar = avatar.Root, Clip = clip, Mode = EditTargetMode.Direct, Options = Options() });
+                Assert.IsTrue(result.Success, result.ErrorKey);
+                Assert.AreEqual(WorkMode.Blocking, result.Session.Viewport.WorkMode, "the default for new sessions is blocking");
+                Assert.IsTrue(SessionService.Close());
+
+                result = SessionService.Start(new SessionStartRequest { Avatar = avatar.Root, Clip = clip, Mode = EditTargetMode.Direct, Options = Options(), WorkMode = WorkMode.Refine });
+                Assert.IsTrue(result.Success, result.ErrorKey);
+                Assert.AreEqual(WorkMode.Refine, result.Session.Viewport.WorkMode);
+            }
+            finally
+            {
+                DenAniUserPrefs.Store = null;
+            }
         }
 
         [Test]
