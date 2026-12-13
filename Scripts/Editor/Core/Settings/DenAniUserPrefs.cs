@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Dennokoworks.DenAni.Editor.Core.Localization;
+using Dennokoworks.DenAni.Model.Viewport;
 using UnityEditor;
 using L10n = Dennokoworks.DenAni.Editor.Core.Localization.L10n;
 
@@ -77,6 +78,8 @@ namespace Dennokoworks.DenAni.Editor.Core.Settings
         private const string ShowBonesKey = KeyPrefix + "ShowBones";
         private const string OnlyKeyedTracksKey = KeyPrefix + "OnlyKeyedTracks";
         private const string ShowSecondsKey = KeyPrefix + "ShowSeconds";
+        private const string DefaultWorkModeKey = KeyPrefix + "DefaultWorkMode";
+        private const string ShowIkDetailsKey = KeyPrefix + "ShowIkDetails";
 
         private static IPrefsStore s_Store;
 
@@ -134,6 +137,15 @@ namespace Dennokoworks.DenAni.Editor.Core.Settings
             set => SetBool(ShowBonesKey, value);
         }
 
+        /// <summary>
+        /// Scene のポーズツールで、詳細のハンドル（肘・膝のポール、注視点、腰の IK）を常に表示する（既定 OFF。OFF でも Alt を押している間は表示する。UI_UX_PLAN.md §4.1）。
+        /// </summary>
+        public static bool ShowIkDetails
+        {
+            get => Store.GetBool(ShowIkDetailsKey, false);
+            set => SetBool(ShowIkDetailsKey, value);
+        }
+
         /// <summary>「キーのあるトラックのみ」の表示（既定 ON。P1-TL-04）。</summary>
         public static bool OnlyKeyedTracks
         {
@@ -146,6 +158,23 @@ namespace Dennokoworks.DenAni.Editor.Core.Settings
         {
             get => Store.GetBool(ShowSecondsKey, false);
             set => SetBool(ShowSecondsKey, value);
+        }
+
+        /// <summary>
+        /// 新しいセッションの作業モード（既定はブロッキング。UI_UX_PLAN.md §4.5）。開いているセッションのモードは変えない。
+        /// </summary>
+        public static WorkMode DefaultWorkMode
+        {
+            get
+            {
+                int v = Store.GetInt(DefaultWorkModeKey, (int)WorkMode.Blocking);
+                return v == (int)WorkMode.Refine ? WorkMode.Refine : WorkMode.Blocking;
+            }
+            set
+            {
+                Store.SetInt(DefaultWorkModeKey, (int)value);
+                Changed?.Invoke(DefaultWorkModeKey);
+            }
         }
 
         /// <summary>言語の設定から実際の言語を決める。</summary>

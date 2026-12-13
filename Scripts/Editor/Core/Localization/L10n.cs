@@ -103,6 +103,44 @@ namespace Dennokoworks.DenAni.Editor.Core.Localization
             }
         }
 
+        /// <summary>
+        /// 登録された値をフォールバックなしで返す（ja / en の値がそろっているかの検査用）。キーが無ければ false。
+        /// </summary>
+        public static bool TryGetEntry(string key, out string ja, out string en)
+        {
+            ja = null;
+            en = null;
+            if (string.IsNullOrEmpty(key)) return false;
+            EnsureInitialized();
+            if (!s_Table.TryGetValue(key, out var entry)) return false;
+            ja = entry.ja;
+            en = entry.en;
+            return true;
+        }
+
+        /// <summary>用語集のキーの接頭辞（"glossary.&lt;用語&gt;"。UI_UX_PLAN.md §4.9）。</summary>
+        public const string GlossaryPrefix = "glossary.";
+
+        /// <summary>
+        /// 文字列の後ろに用語集の説明を足す（ツールチップ用）。terms は用語の名前（"blocking" など。<see cref="GlossaryPrefix"/> を除いたもの）。
+        /// 用語は空行で区切る。text が空なら用語の説明だけを返す。
+        /// </summary>
+        public static string WithTerms(string text, DenAniLanguage language, params string[] terms)
+        {
+            var result = text ?? string.Empty;
+            if (terms == null) return result;
+            foreach (var term in terms)
+            {
+                if (string.IsNullOrEmpty(term)) continue;
+                var definition = Get(GlossaryPrefix + term, language);
+                result = string.IsNullOrEmpty(result) ? definition : result + "\n\n" + definition;
+            }
+            return result;
+        }
+
+        /// <summary>現在の言語で <see cref="WithTerms(string, DenAniLanguage, string[])"/>（text はキー）。</summary>
+        public static string GetWithTerms(string key, params string[] terms) => WithTerms(Get(key), Current, terms);
+
         /// <summary>現在の言語を未設定に戻す（テスト用）。</summary>
         internal static void ResetLanguageForTests()
         {

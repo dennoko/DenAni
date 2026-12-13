@@ -35,7 +35,7 @@ namespace Dennokoworks.DenAni.Editor.Core.Settings
         public const float MinAutoSaveDelay = 0.5f;
         public const float MaxAutoSaveDelay = 30f;
 
-        [Tooltip("バックアップと復旧ジャーナルの保存先（プロジェクトのフォルダからの相対パス）")]
+        // 表示名とツールチップは L10nTable の "settings.project.*"（DenAniSettingsProvider がローカライズして出す）
         [SerializeField] private string m_BackupFolder = DefaultBackupFolder;
         [SerializeField] private int m_MaxBackupsPerGuid = 30;
         [SerializeField] private int m_KeepStartBackups = 10;
