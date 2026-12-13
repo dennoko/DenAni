@@ -7,6 +7,8 @@ using Dennokoworks.DenAni.IK.Rig;
 using Dennokoworks.DenAni.Model.Channels;
 using Dennokoworks.DenAni.Model.Compilation;
 using Dennokoworks.DenAni.Model.Document;
+using Dennokoworks.DenAni.Model.Evaluation;
+using Dennokoworks.DenAni.Editor.Core.Session;
 using Dennokoworks.DenAni.Model.Viewport;
 
 namespace Dennokoworks.DenAni.Editor.Core.Operations
@@ -18,21 +20,30 @@ namespace Dennokoworks.DenAni.Editor.Core.Operations
         bool TryEvaluate(ChannelId channel, float time, out float value);
     }
 
-    /// <summary>ドキュメントのトラックを評価する（Passthrough と空のトラックは評価しない）。</summary>
+    /// <summary>
+    /// ドキュメントのトラックを評価する（Passthrough と空のトラックは評価しない）。
+    /// step が true なら、キーの間は前のキーの値を保つ（ブロッキングのステップ評価。UI_UX_PLAN.md §4.5。
+    /// プレビューの階段カーブ <see cref="CompiledClip.WithStepInterpolation"/> と同じ値になる）。
+    /// セッションの作業モードに従ったものは <see cref="EditSession.CreateSampler()"/> で作る。
+    /// </summary>
     public sealed class DocumentChannelSampler : IChannelSampler
     {
         private readonly IReadOnlyClipDocument m_Document;
 
-        public DocumentChannelSampler(IReadOnlyClipDocument document)
+        public DocumentChannelSampler(IReadOnlyClipDocument document, bool step = false)
         {
             m_Document = document ?? throw new ArgumentNullException(nameof(document));
+            Step = step;
         }
+
+        /// <summary>ステップ評価するか。</summary>
+        public bool Step { get; }
 
         public bool TryEvaluate(ChannelId channel, float time, out float value)
         {
             if (m_Document.TryGetTrackByChannel(channel, out var track) && !track.Passthrough && track.Curve.Count > 0)
             {
-                value = track.Curve.Evaluate(time);
+                value = Step ? CurveEvaluator.EvaluateStep(track.Curve, time) : track.Curve.Evaluate(time);
                 return true;
             }
             value = 0f;
@@ -40,21 +51,25 @@ namespace Dennokoworks.DenAni.Editor.Core.Operations
         }
     }
 
-    /// <summary>コンパイル結果を評価する（Passthrough は評価しない）。</summary>
+    /// <summary>コンパイル結果を評価する（Passthrough は評価しない）。step が true ならステップ評価（<see cref="DocumentChannelSampler"/> と同じ）。</summary>
     public sealed class CompiledChannelSampler : IChannelSampler
     {
         private readonly CompiledClip m_Clip;
 
-        public CompiledChannelSampler(CompiledClip clip)
+        public CompiledChannelSampler(CompiledClip clip, bool step = false)
         {
             m_Clip = clip ?? throw new ArgumentNullException(nameof(clip));
+            Step = step;
         }
+
+        /// <summary>ステップ評価するか。</summary>
+        public bool Step { get; }
 
         public bool TryEvaluate(ChannelId channel, float time, out float value)
         {
             if (m_Clip.TryGetCurve(channel, out var curve) && !curve.IsPassthrough && curve.Count > 0)
             {
-                value = curve.Evaluate(time);
+                value = Step ? curve.EvaluateStep(time) : curve.Evaluate(time);
                 return true;
             }
             value = 0f;

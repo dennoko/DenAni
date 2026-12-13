@@ -32,9 +32,10 @@ namespace Dennokoworks.DenAni.Editor.Core.Operations
         /// <summary>
         /// frame のポーズを取り出す。channels を指定するとそのチャンネルだけ（部位の限定）。
         /// Passthrough のトラックは含めない。overrides を渡すと仮ポーズを重ねる。
+        /// sampler を渡すとカーブの評価にそれを使う（作業モードのステップ評価。null なら通常の評価）。
         /// </summary>
         public static ChannelValues SamplePose(IReadOnlyClipDocument document, int frame, IEnumerable<ChannelId> channels = null,
-            ChannelOverrideBuffer overrides = null)
+            ChannelOverrideBuffer overrides = null, IChannelSampler sampler = null)
         {
             if (document == null) throw new ArgumentNullException(nameof(document));
             HashSet<ChannelId> filter = channels != null ? new HashSet<ChannelId>(channels) : null;
@@ -44,7 +45,11 @@ namespace Dennokoworks.DenAni.Editor.Core.Operations
             {
                 if (t.Passthrough || t.Curve.Count == 0) continue;
                 if (filter != null && !filter.Contains(t.Channel)) continue;
-                values.Set(t.Channel, t.Curve.Evaluate(time));
+                if (sampler != null)
+                {
+                    if (sampler.TryEvaluate(t.Channel, time, out float v)) values.Set(t.Channel, v);
+                }
+                else values.Set(t.Channel, t.Curve.Evaluate(time));
             }
             if (overrides != null)
             {
@@ -61,7 +66,7 @@ namespace Dennokoworks.DenAni.Editor.Core.Operations
         public static int Copy(EditSession session, IEnumerable<ChannelId> channels = null)
         {
             if (session == null) throw new ArgumentNullException(nameof(session));
-            var pose = SamplePose(session.Document, session.Viewport.Time.CurrentFrame, channels, session.Overrides);
+            var pose = SamplePose(session.Document, session.Viewport.Time.CurrentFrame, channels, session.Overrides, session.CreateSampler());
             PoseClipboard.Set(pose);
             return pose.Count;
         }

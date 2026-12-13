@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Dennokoworks.DenAni.Editor.Core.Extensibility;
 using Dennokoworks.DenAni.Editor.Core.Lifecycle;
+using Dennokoworks.DenAni.Editor.Core.Operations;
 using Dennokoworks.DenAni.Model.Commands;
 using Dennokoworks.DenAni.Model.Compilation;
 using Dennokoworks.DenAni.Model.Document;
@@ -120,11 +121,24 @@ namespace Dennokoworks.DenAni.Editor.Core.Session
             if (m_Document == null) m_Document = new ClipDocument();
             if (m_Bus != null && ReferenceEquals(m_BusDocument, m_Document)) return;
             if (m_Bus != null) m_Bus.DocumentChanged -= OnBusDocumentChanged;
-            m_Bus = new CommandBus(m_Document, History);
+            m_Bus = new CommandBus(m_Document, History) { Viewport = Viewport };
             m_BusDocument = m_Document;
             m_Bus.DocumentChanged += OnBusDocumentChanged;
             m_Compiler = DocumentCompiler.CreateDefault(m_Document, CollectExtensionStages());
         }
+
+        /// <summary>作業モード（<see cref="ViewportState.WorkMode"/> の短縮）。</summary>
+        public WorkMode WorkMode => Viewport.WorkMode;
+
+        /// <summary>
+        /// 作業モードに従ったチャンネルの評価器（ブロッキングならステップ評価。UI_UX_PLAN.md §4.5）。
+        /// FK / IK の基準ポーズ、K の「今の値」、スライダーの表示など、プレビューと同じ基準で値を読むところは必ずこれを使う。
+        /// ドキュメントが変わっても作り直す必要は無い（評価のたびにドキュメントを読む）。
+        /// </summary>
+        public IChannelSampler CreateSampler() => new DocumentChannelSampler(Document, Viewport.IsStepEvaluation);
+
+        /// <summary>モードに関係なく評価方法を指定した評価器（step が false なら通常の補間）。</summary>
+        public IChannelSampler CreateSampler(bool step) => new DocumentChannelSampler(Document, step);
 
         /// <summary>コマンドを実行する（Commands.Execute の短縮）。</summary>
         public bool Execute(IDocumentCommand command, bool allowMerge = true) => Commands.Execute(command, allowMerge);

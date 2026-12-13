@@ -3,12 +3,14 @@ using System.Collections.Generic;
 using Dennokoworks.DenAni.Editor.Core.ClipIO;
 using Dennokoworks.DenAni.Editor.Core.Extensibility;
 using Dennokoworks.DenAni.Editor.Core.Lifecycle;
+using Dennokoworks.DenAni.Editor.Core.Operations;
 using Dennokoworks.DenAni.Editor.Core.Persistence;
 using Dennokoworks.DenAni.Editor.Core.Playables;
 using Dennokoworks.DenAni.Editor.Core.Preview;
 using Dennokoworks.DenAni.Editor.Core.Settings;
 using Dennokoworks.DenAni.Model.Commands;
 using Dennokoworks.DenAni.Model.Compilation;
+using Dennokoworks.DenAni.Model.Evaluation;
 using Dennokoworks.DenAni.Model.Viewport;
 using UnityEditor;
 using UnityEngine;
@@ -30,6 +32,8 @@ namespace Dennokoworks.DenAni.Editor.Core.Session
         public bool? AutoSaveOverride { get; set; }
         /// <summary>PlayableGraph の持ち主のタグ。</summary>
         public string OwnerTag { get; set; } = ManagedPlayableGraph.SessionOwnerTag;
+        /// <summary>フレーム移動時の仮ポーズの扱い（null ならユーザー設定。P1-POSE-03）。</summary>
+        public PendingDiscardBehavior? PendingDiscardOverride { get; set; }
 
         public static SessionRuntimeOptions Default => new SessionRuntimeOptions();
     }
@@ -70,6 +74,8 @@ namespace Dennokoworks.DenAni.Editor.Core.Session
         private bool m_UpdateHooked;
         private bool m_Released;
         private (float speed, int start, int end, bool loop) m_ClockParams;
+        private int m_LastFrame;
+        private bool m_RestoringFrame;
 
         public SessionRuntime(EditSession session, SessionRuntimeOptions options = null)
         {
@@ -107,6 +113,9 @@ namespace Dennokoworks.DenAni.Editor.Core.Session
 
         /// <summary>自動保存が ON か。</summary>
         public bool AutoSaveEnabled => m_Options.AutoSaveOverride ?? DenAniUserPrefs.AutoSave;
+
+        /// <summary>フレーム移動時の仮ポーズの扱い（P1-POSE-03）。</summary>
+        public PendingDiscardBehavior PendingDiscardBehavior => m_Options.PendingDiscardOverride ?? DenAniUserPrefs.PendingDiscard;
 
         /// <summary>表示用の保存の状態。</summary>
         public SaveStatus SaveStatus => AutoSave.GetStatus(AutoSaveEnabled, IsDirty);
@@ -362,7 +371,13 @@ namespace Dennokoworks.DenAni.Editor.Core.Session
             }
             if (m_Preview == null) m_Preview = new PreviewDriver(m_Session.Avatar.Root, m_Options.OwnerTag);
             var compiled = m_Session.Compiler.Compile(CompileMode.Preview);
-            m_Preview.Sample(compiled, m_Session.Overrides, time.GetCurrentTime(m_Session.Document.FrameRate));
+            // ブロッキングはステップ表示（UI_UX_PLAN.md §4.5）。キーの時刻の丸め誤差で前のキーの値にならないよう、
+            // ステップ評価（DocumentChannelSampler）と同じ許容差だけ後ろでサンプリングする（クリップの終端を越えない範囲で）
+            bool step = m_Session.Viewport.IsStepEvaluation;
+            m_Preview.StepInterpolation = step;
+            float t = time.GetCurrentTime(m_Session.Document.FrameRate);
+            if (step && t + CurveEvaluator.StepTimeTolerance < m_Session.Document.LengthSeconds) t += CurveEvaluator.StepTimeTolerance;
+            m_Preview.Sample(compiled, m_Session.Overrides, t);
             SceneView.RepaintAll();
         }
 
@@ -413,6 +428,8 @@ namespace Dennokoworks.DenAni.Editor.Core.Session
             m_Session.DocumentReplaced += OnDocumentReplaced;
             m_Session.Overrides.Changed += OnOverridesChanged;
             m_Session.Viewport.Time.Changed += OnTimeChanged;
+            m_Session.Viewport.WorkModeChanged += OnWorkModeChanged;
+            m_LastFrame = m_Session.Viewport.Time.CurrentFrame;
             if (m_Options.HookEditorUpdate)
             {
                 EditorApplication.update += Tick;
@@ -428,6 +445,7 @@ namespace Dennokoworks.DenAni.Editor.Core.Session
             m_Session.DocumentReplaced -= OnDocumentReplaced;
             m_Session.Overrides.Changed -= OnOverridesChanged;
             m_Session.Viewport.Time.Changed -= OnTimeChanged;
+            m_Session.Viewport.WorkModeChanged -= OnWorkModeChanged;
             if (m_UpdateHooked)
             {
                 EditorApplication.update -= Tick;
@@ -456,12 +474,73 @@ namespace Dennokoworks.DenAni.Editor.Core.Session
             RequestSample();
         }
 
-        private void OnTimeChanged() => RequestSample();
+        private void OnWorkModeChanged() => RequestSample();
 
-        private void Notify(ValidationIssue issue)
+        private void OnTimeChanged()
+        {
+            RequestSample();
+            int frame = m_Session.Viewport.Time.CurrentFrame;
+            if (frame == m_LastFrame) return;
+            int previous = m_LastFrame;
+            m_LastFrame = frame;
+            // コマンドの Undo / Redo（破棄の取り消しでフレームを戻すなど）の途中では何もしない
+            if (m_RestoringFrame || m_Released || !m_Session.Overrides.HasPending || m_Session.Commands.IsBusy) return;
+            try { HandlePendingOnFrameChange(previous); }
+            catch (Exception e) { Debug.LogException(e); }
+        }
+
+        /// <summary>
+        /// 仮ポーズがある状態でフレームが変わったときの処理（P1-POSE-03）。既定は破棄（Undo で戻せる。UI_UX_PLAN.md C-15）。
+        /// 設定が「確認」なら、破棄 / 元のフレームにキー登録 / 移動の取り消し を尋ねる。
+        /// </summary>
+        private void HandlePendingOnFrameChange(int previousFrame)
+        {
+            var choice = PendingFrameChangeChoice.Discard;
+            if (PendingDiscardBehavior == PendingDiscardBehavior.Confirm) choice = Prompt.ConfirmPendingFrameChange();
+            if (choice == PendingFrameChangeChoice.Cancel)
+            {
+                var time = m_Session.Viewport.Time;
+                m_RestoringFrame = true;
+                try
+                {
+                    time.SetPlaying(false);
+                    time.SetFrame(previousFrame);
+                    m_LastFrame = time.CurrentFrame;
+                }
+                finally
+                {
+                    m_RestoringFrame = false;
+                }
+                return;
+            }
+            if (choice == PendingFrameChangeChoice.Key)
+            {
+                var result = KeyPoseOperation.Run(m_Session, KeyScope.Default, previousFrame);
+                if (!result.Success) Notify(new ValidationIssue(ValidationSeverity.Warning, result.ErrorKey, result.ErrorKey, result.ErrorArgs));
+                if (!m_Session.Overrides.HasPending) return;
+                // ロック中などでキーにできずに残った分は破棄する（Undo で戻せる）
+            }
+            DiscardPending(previousFrame);
+        }
+
+        /// <summary>
+        /// 仮ポーズを破棄する（Undo で戻せる。UI_UX_PLAN.md §4.4）。破棄したら「未登録の変更を破棄しました（Ctrl+Z で戻せます）」を通知する。
+        /// frame は仮ポーズを作っていたフレーム（Undo で戻る先。省略すると今のフレーム）。
+        /// </summary>
+        public OperationResult DiscardPending(int? frame = null)
+        {
+            var result = DiscardPendingOperation.Run(m_Session, frame);
+            if (result.Executed) Notify(new ValidationIssue(ValidationSeverity.Info, DiscardPendingOperation.NoticeKey, DiscardPendingOperation.NoticeKey));
+            return result;
+        }
+
+        /// <summary>
+        /// ユーザーに知らせる（<see cref="Notified"/> を発行する。ウィンドウはステータスバーに出す）。Info 以外はコンソールにも出す。
+        /// </summary>
+        public void Notify(ValidationIssue issue)
         {
             if (issue == null) return;
-            Debug.LogWarning("[DenAni] " + issue);
+            if (issue.Severity != ValidationSeverity.Info) Debug.LogWarning("[DenAni] " + issue);
             try { Notified?.Invoke(issue); }
             catch (Exception e) { Debug.LogException(e); }
         }

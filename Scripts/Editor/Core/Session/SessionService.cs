@@ -9,6 +9,7 @@ using Dennokoworks.DenAni.Editor.Core.Persistence;
 using Dennokoworks.DenAni.Editor.Core.Settings;
 using Dennokoworks.DenAni.Model.Commands;
 using Dennokoworks.DenAni.Model.Document;
+using Dennokoworks.DenAni.Model.Viewport;
 using UnityEditor;
 using UnityEngine;
 
@@ -30,6 +31,8 @@ namespace Dennokoworks.DenAni.Editor.Core.Session
         public SessionRuntimeOptions Options { get; set; }
         /// <summary>既存のセッションを確認なしで閉じる（未保存の変更は破棄。テスト用）。</summary>
         public bool ForceCloseExisting { get; set; }
+        /// <summary>作業モード（null ならユーザー設定の既定値 <see cref="DenAniUserPrefs.DefaultWorkMode"/>）。</summary>
+        public WorkMode? WorkMode { get; set; }
     }
 
     /// <summary>セッションの開始の結果。</summary>
@@ -231,6 +234,8 @@ namespace Dennokoworks.DenAni.Editor.Core.Session
 
             var history = new History(DenAniProjectSettings.instance.HistoryMaxCount, History.DefaultMaxBytes);
             var session = new EditSession(sessionId, doc, avatar, target, request.Mode, history);
+            // 新しいセッションの作業モードはユーザー設定の既定値（UI_UX_PLAN.md §4.5）
+            session.Viewport.SetWorkMode(request.WorkMode ?? DenAniUserPrefs.DefaultWorkMode);
             var host = SessionHost.GetOrCreate();
             try
             {

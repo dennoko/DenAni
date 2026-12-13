@@ -33,8 +33,9 @@ namespace Dennokoworks.DenAni.Editor.Core.Operations
         /// <summary>
         /// time の Humanoid のチャンネル値（トラックがあるか上書きされているチャンネルと、その左右の相手）。
         /// カーブの無い Muscle は 0。それ以外（Root、IK ゴール）でカーブの無いものは含めない。
+        /// sampler を渡すとカーブの評価にそれを使う（作業モードのステップ評価。null なら通常の評価）。
         /// </summary>
-        public static ChannelValues SampleHumanoid(IReadOnlyClipDocument document, float time, ChannelOverrideBuffer overrides = null)
+        public static ChannelValues SampleHumanoid(IReadOnlyClipDocument document, float time, ChannelOverrideBuffer overrides = null, IChannelSampler sampler = null)
         {
             if (document == null) throw new ArgumentNullException(nameof(document));
             var set = new HashSet<ChannelId>();
@@ -54,7 +55,7 @@ namespace Dennokoworks.DenAni.Editor.Core.Operations
             sorted.Sort();
             foreach (var ch in sorted)
             {
-                if (TryCurrent(document, time, overrides, ch, out float v)) values.Set(ch, v);
+                if (TryCurrent(document, time, overrides, ch, out float v, sampler)) values.Set(ch, v);
                 else if (ch.Kind == ChannelKind.Muscle) values.Set(ch, 0f);
             }
             return values;
@@ -62,31 +63,34 @@ namespace Dennokoworks.DenAni.Editor.Core.Operations
 
         /// <summary>
         /// (a) frame のポーズを左右反転したチャンネル値。generic を渡すと Generic の Transform のチャンネルも反転する。
+        /// sampler はカーブの評価器（null なら通常の評価）。
         /// </summary>
-        public static ChannelValues ComputeMirroredPose(IReadOnlyClipDocument document, int frame, ChannelOverrideBuffer overrides = null, GenericMirrorContext generic = null)
+        public static ChannelValues ComputeMirroredPose(IReadOnlyClipDocument document, int frame, ChannelOverrideBuffer overrides = null, GenericMirrorContext generic = null,
+            IChannelSampler sampler = null)
         {
             if (document == null) throw new ArgumentNullException(nameof(document));
             float time = FrameMath.FrameToTime(frame, document.FrameRate);
-            var result = HumanoidMirror.Mirror(SampleHumanoid(document, time, overrides));
+            var result = HumanoidMirror.Mirror(SampleHumanoid(document, time, overrides, sampler));
             if (generic != null)
             {
-                var source = SampleGenericWithPartners(document, time, overrides, generic);
+                var source = SampleGenericWithPartners(document, time, overrides, generic, sampler);
                 if (source.Count > 0) generic.Mirror.MirrorChannels(source, generic.BindWorkspace, source, result);
             }
             return result;
         }
 
         /// <summary>(b) sourcePart（左腕など）を反対側へ反転したチャンネル値（反対側の部位のチャンネルだけ）。</summary>
-        public static ChannelValues ComputeMirrorPaste(IReadOnlyClipDocument document, int frame, HumanPart sourcePart, ChannelOverrideBuffer overrides = null)
+        public static ChannelValues ComputeMirrorPaste(IReadOnlyClipDocument document, int frame, HumanPart sourcePart, ChannelOverrideBuffer overrides = null,
+            IChannelSampler sampler = null)
         {
             if (document == null) throw new ArgumentNullException(nameof(document));
             float time = FrameMath.FrameToTime(frame, document.FrameRate);
-            var source = SampleHumanoid(document, time, overrides);
+            var source = SampleHumanoid(document, time, overrides, sampler);
             // 部位のすべての Muscle を対象にする（カーブが無ければ 0）
             foreach (var m in MuscleMap.GetMusclesOfPart(sourcePart))
             {
                 var ch = ChannelId.Muscle(m);
-                if (!source.Contains(ch)) source.Set(ch, TryCurrent(document, time, overrides, ch, out float v) ? v : 0f);
+                if (!source.Contains(ch)) source.Set(ch, TryCurrent(document, time, overrides, ch, out float v, sampler) ? v : 0f);
             }
             return HumanoidMirror.MirrorPart(source, sourcePart);
         }
@@ -121,7 +125,7 @@ namespace Dennokoworks.DenAni.Editor.Core.Operations
         {
             if (session == null) throw new ArgumentNullException(nameof(session));
             generic ??= GenericMirrorContext.Create(session.Avatar);
-            var values = ComputeMirroredPose(session.Document, session.Viewport.Time.CurrentFrame, session.Overrides, generic);
+            var values = ComputeMirroredPose(session.Document, session.Viewport.Time.CurrentFrame, session.Overrides, generic, session.CreateSampler());
             return ApplyValues(session, values, asKeys, LabelKey);
         }
 
@@ -129,7 +133,7 @@ namespace Dennokoworks.DenAni.Editor.Core.Operations
         public static OperationResult MirrorPaste(EditSession session, HumanPart sourcePart, bool asKeys)
         {
             if (session == null) throw new ArgumentNullException(nameof(session));
-            var values = ComputeMirrorPaste(session.Document, session.Viewport.Time.CurrentFrame, sourcePart, session.Overrides);
+            var values = ComputeMirrorPaste(session.Document, session.Viewport.Time.CurrentFrame, sourcePart, session.Overrides, session.CreateSampler());
             return ApplyValues(session, values, asKeys, PasteLabelKey);
         }
 
@@ -241,9 +245,11 @@ namespace Dennokoworks.DenAni.Editor.Core.Operations
             return true;
         }
 
-        private static bool TryCurrent(IReadOnlyClipDocument document, float time, ChannelOverrideBuffer overrides, ChannelId channel, out float value)
+        private static bool TryCurrent(IReadOnlyClipDocument document, float time, ChannelOverrideBuffer overrides, ChannelId channel, out float value,
+            IChannelSampler sampler = null)
         {
             if (overrides != null && overrides.TryGetOverride(channel, out value)) return true;
+            if (sampler != null) return sampler.TryEvaluate(channel, time, out value);
             if (document.TryGetTrackByChannel(channel, out var track) && !track.Passthrough && track.Curve.Count > 0)
             {
                 value = track.Curve.Evaluate(time);
@@ -257,7 +263,8 @@ namespace Dennokoworks.DenAni.Editor.Core.Operations
         /// Generic の Transform のチャンネル値（トラックか上書きのあるもの）と、その左右の相手のボーンの同じ種類のチャンネル
         /// （カーブが無ければバインドポーズの値）。
         /// </summary>
-        private static ChannelValues SampleGenericWithPartners(IReadOnlyClipDocument document, float time, ChannelOverrideBuffer overrides, GenericMirrorContext generic)
+        private static ChannelValues SampleGenericWithPartners(IReadOnlyClipDocument document, float time, ChannelOverrideBuffer overrides, GenericMirrorContext generic,
+            IChannelSampler sampler)
         {
             var topo = generic.Mirror.Topology;
             var channels = new HashSet<ChannelId>();
@@ -294,7 +301,7 @@ namespace Dennokoworks.DenAni.Editor.Core.Operations
                     for (int c = 0; c < n; c++)
                     {
                         var ch = TransformProperty.Channel(path, prefix, c);
-                        if (TryCurrent(document, time, overrides, ch, out float v)) { values.Set(ch, v); continue; }
+                        if (TryCurrent(document, time, overrides, ch, out float v, sampler)) { values.Set(ch, v); continue; }
                         switch (kind)
                         {
                             case TransformPropertyKind.Position: values.Set(ch, generic.BindWorkspace.GetLocalPosition(bone)[c]); break;

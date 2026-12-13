@@ -128,7 +128,7 @@ namespace Dennokoworks.DenAni.Editor.Core.Operations
             if (session == null) throw new ArgumentNullException(nameof(session));
             var service = HumanoidPoseService.Get(session);
             if (service == null || service.Rig == null) return null;
-            return Begin(service.Context, session.Document, session.Overrides, session.Viewport.Time.CurrentFrame, handle, settings);
+            return Begin(service.Context, session.Document, session.Overrides, session.Viewport.Time.CurrentFrame, handle, settings, session.CreateSampler());
         }
 
         /// <summary>
