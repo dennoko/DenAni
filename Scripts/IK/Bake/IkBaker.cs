@@ -49,6 +49,7 @@ namespace Dennokoworks.DenAni.IK.Bake
         private readonly bool[] m_MuscleMask = new bool[MuscleMap.MuscleCount];
         private readonly IkRequest m_Work = new IkRequest();
         private HumanPoseData m_Solved = HumanPoseData.Create();
+        private HumanPoseData m_Best = HumanPoseData.Create();
 
         public IkBaker(IHumanoidPoseConverter converter, RigDescriptor rig)
         {
@@ -64,8 +65,11 @@ namespace Dennokoworks.DenAni.IK.Bake
         /// <summary>回転の許容誤差（度。既定 0.5°）。</summary>
         public float RotationToleranceDegrees { get; set; } = 0.5f;
 
-        /// <summary>補正の最大パス数（既定 3）。</summary>
-        public int MaxPasses { get; set; } = 3;
+        /// <summary>
+        /// 補正の最大パス数（既定 8）。誤差が前のパスより 10% 以上小さくならなければ、そこで打ち切る。
+        /// 結果は、測った誤差が最も小さかったパスの姿勢になる。
+        /// </summary>
+        public int MaxPasses { get; set; } = 8;
 
         /// <summary>Muscle を -1..1 に制限するか（既定 true。可動域に収まらない成分を捨てる）。</summary>
         public bool ClampMuscles { get; set; } = true;
@@ -110,6 +114,8 @@ namespace Dennokoworks.DenAni.IK.Bake
             m_Work.CopyFrom(request);
 
             int passes = Math.Max(1, MaxPasses);
+            float bestPos = float.PositiveInfinity, bestRot = float.PositiveInfinity;
+            int bestPass = 0;
             for (int pass = 0; pass < passes; pass++)
             {
                 solver.Solve(m_Workspace, m_Work);
@@ -129,10 +135,29 @@ namespace Dennokoworks.DenAni.IK.Bake
                 m_Converter.MusclesToWorkspace(result.Pose, m_Workspace);
                 result.Passes = pass + 1;
 
-                MeasureAndCorrect(request, m_Work, out result.PositionError, out result.RotationErrorDegrees, pass < passes - 1);
-                result.Converged = result.PositionError <= Tolerance && result.RotationErrorDegrees <= RotationToleranceDegrees;
-                if (result.Converged) break;
+                MeasureAndCorrect(request, m_Work, out float posError, out float rotError, pass < passes - 1);
+                bool improved = pass == 0 || Score(posError, rotError) < Score(bestPos, bestRot);
+                bool improvedEnough = pass == 0 || Score(posError, rotError) < 0.9f * Score(bestPos, bestRot);
+                if (improved)
+                {
+                    bestPos = posError;
+                    bestRot = rotError;
+                    bestPass = pass + 1;
+                    m_Best.CopyFrom(result.Pose);
+                }
+                if (posError <= Tolerance && rotError <= RotationToleranceDegrees) break;
+                if (!improvedEnough) break;
             }
+
+            // 最も誤差の小さかったパスの姿勢を結果にする（最後のパスで悪化した場合）
+            if (bestPass != result.Passes)
+            {
+                result.Pose.CopyFrom(m_Best);
+                m_Converter.MusclesToWorkspace(result.Pose, m_Workspace);
+            }
+            result.PositionError = bestPos;
+            result.RotationErrorDegrees = bestRot;
+            result.Converged = bestPos <= Tolerance && bestRot <= RotationToleranceDegrees;
 
             for (int m = 0; m < MuscleMap.MuscleCount; m++)
             {
@@ -141,6 +166,10 @@ namespace Dennokoworks.DenAni.IK.Bake
             if (affectsRoot) result.Pose.WriteRootChannels(result.Values);
             return result;
         }
+
+        // 位置（許容値で割る）と回転（許容値で割る）の大きい方
+        private float Score(float pos, float rot) =>
+            Math.Max(pos / Math.Max(Tolerance, 1e-6f), rot / Math.Max(RotationToleranceDegrees, 1e-6f));
 
         /// <summary>今の作業領域での誤差を測り、必要なら作業用の要求の目標を補正する。</summary>
         private void MeasureAndCorrect(IkRequest original, IkRequest work, out float posError, out float rotError, bool correct)

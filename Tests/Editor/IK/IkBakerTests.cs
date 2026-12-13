@@ -132,7 +132,7 @@ namespace Dennokoworks.DenAni.Tests.IK
             request.Set(IkEffector.LeftHand, EffectorGoal.AtPosition(target));
             var result = baker.Bake(basePose, request, new TwoBoneSolver(rig.Rig));
             Assert.IsFalse(result.Converged);
-            Assert.AreEqual(baker.MaxPasses, result.Passes);
+            Assert.That(result.Passes, Is.InRange(1, baker.MaxPasses));
             foreach (var kv in result.Values) Assert.That(kv.Value, Is.InRange(-1f, 1f), kv.Key.ToString());
 
             baker.ClampMuscles = false;
