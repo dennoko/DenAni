@@ -16,6 +16,8 @@ namespace Dennokoworks.DenAni.Editor.UI.Window
         Group = 0,
         /// <summary>1 つのトラック。</summary>
         Track = 1,
+        /// <summary>まとめ行（先頭。表示しているすべてのトラックのキーをまとめる。列ごとのドラッグでポーズの列を動かす）。</summary>
+        Summary = 2,
     }
 
     /// <summary>トラックリストの行。</summary>
@@ -28,7 +30,7 @@ namespace Dennokoworks.DenAni.Editor.UI.Window
         public string GroupKey;
         /// <summary>Track の行のトラック。</summary>
         public TrackId Track;
-        /// <summary>この行が表すトラック（Group ならメンバー全部、Track なら自分だけ）。</summary>
+        /// <summary>この行が表すトラック（Summary は表示しているトラック全部、Group ならメンバー全部、Track なら自分だけ）。</summary>
         public readonly List<TrackId> Members = new List<TrackId>();
         /// <summary>Group の行が展開されているか。</summary>
         public bool Expanded;
@@ -58,6 +60,11 @@ namespace Dennokoworks.DenAni.Editor.UI.Window
         public bool CollapseNewGroups { get; set; } = true;
         /// <summary>キーのあるトラックだけを出すか。</summary>
         public bool OnlyKeyed { get; set; }
+        /// <summary>先頭にまとめ行（<see cref="TrackRowKind.Summary"/>）を出すか（タイムラインは true にする）。</summary>
+        public bool ShowSummary { get; set; }
+
+        /// <summary>まとめ行の鍵。</summary>
+        public const string SummaryKey = "summary";
 
         public IReadOnlyList<TrackRow> Rows => m_Rows;
 
@@ -69,6 +76,16 @@ namespace Dennokoworks.DenAni.Editor.UI.Window
         }
 
         public bool IsExpanded(string groupKey) => !m_Collapsed.Contains(groupKey);
+
+        /// <summary>
+        /// すべてのグループ（これから出てくるものも）を開くか畳む（作業モードの既定。ブロッキングは畳む、仕上げは開く）。
+        /// </summary>
+        public void SetAllExpanded(bool expanded)
+        {
+            CollapseNewGroups = !expanded;
+            m_Collapsed.Clear();
+            if (!expanded) foreach (var g in m_KnownGroups) m_Collapsed.Add(g);
+        }
 
         public void SetExpanded(string groupKey, bool expanded)
         {
@@ -119,6 +136,22 @@ namespace Dennokoworks.DenAni.Editor.UI.Window
                 return c != 0 ? c : string.CompareOrdinal(a.title, b.title);
             });
 
+            if (ShowSummary && groups.Count > 0)
+            {
+                var summary = new TrackRow
+                {
+                    Kind = TrackRowKind.Summary,
+                    Title = SummaryTitle,
+                    GroupKey = SummaryKey,
+                    Expanded = true,
+                    Depth = 0,
+                };
+                foreach (var g in groups)
+                    foreach (var t in g.tracks)
+                        if (!t.Passthrough) summary.Members.Add(t.Id);
+                if (summary.Members.Count > 0) m_Rows.Add(summary);
+            }
+
             foreach (var g in groups)
             {
                 if (m_KnownGroups.Add(g.key) && CollapseNewGroups) m_Collapsed.Add(g.key);
@@ -157,6 +190,9 @@ namespace Dennokoworks.DenAni.Editor.UI.Window
                 }
             }
         }
+
+        /// <summary>まとめ行の表示名。</summary>
+        public static string SummaryTitle => UiText.Get("ui.timeline.summary");
 
         /// <summary>チャンネルの表示名。</summary>
         public static string GetTrackTitle(ChannelId channel)

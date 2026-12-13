@@ -1,4 +1,6 @@
 using System;
+using Dennokoworks.DenAni.Editor.Core.Operations;
+using Dennokoworks.DenAni.Editor.Core.Session;
 using Dennokoworks.DenAni.Editor.UI.Extensibility;
 using UnityEditor.UIElements;
 using UnityEngine;
@@ -7,54 +9,82 @@ using UnityEngine.UIElements;
 namespace Dennokoworks.DenAni.Editor.UI.Window
 {
     /// <summary>
-    /// トランスポート（P1-UI-05 の最小版）: 先頭・前・再生/停止・次・末尾、ループ、フレームの入力欄、
-    /// 選択トラックへのキー、仮ポーズのキー化と破棄。
+    /// トランスポート（P1-UI-05。UI_UX_PLAN.md §4.4、§4.7）。
+    /// 先頭・前のキー・前のフレーム・再生/停止・次のフレーム・次のキー・末尾・中間へ、ループ、フレームの入力欄。
+    /// キー登録は 1 つの主ボタン（未登録の変更があればアクセント色と件数）＋ ▼（全身キー、選択トラックにキー、未登録の変更を破棄）。
+    /// 作業モードはツールバーに出すので、ここには置かない。
     /// </summary>
     public sealed class TransportBar : Toolbar
     {
+        /// <summary>キー登録の主ボタンの名前（テスト用）。</summary>
+        public const string KeyButtonName = "transport-key";
+
+        private static readonly Color s_KeyAccent = UiColors.WithAlpha(UiColors.Accent, 0.9f);
+
         private readonly PanelContext m_Context;
         private readonly ToolbarButton m_Play;
         private readonly ToolbarToggle m_Loop;
         private readonly IntegerField m_Frame;
         private readonly Label m_Length;
-        private readonly ToolbarButton m_KeyPending;
-        private readonly ToolbarButton m_DiscardPending;
+        private readonly ToolbarButton m_Key;
+        private readonly ToolbarMenu m_KeyMenu;
+        private bool m_ShowingPlay = true;
 
         public TransportBar(PanelContext context)
         {
             m_Context = context ?? throw new ArgumentNullException(nameof(context));
-            Add(new ToolbarButton(() => SetFrame(0)) { text = "|<" });
-            Add(new ToolbarButton(() => TimelineCommands.StepFrame(m_Context, -1)) { text = "<" });
-            m_Play = new ToolbarButton(TogglePlay);
-            m_Play.style.minWidth = 48;
+            name = "denani-transport";
+            Add(UiIcons.ToolbarButton(UiIcons.FirstFrame, "|◀", UiText.Get("ui.transport.first.tooltip"), () => SetFrame(0)));
+            Add(UiIcons.ToolbarButton(UiIcons.PreviousKey, "◀◆", UiText.Get("ui.transport.prevKey.tooltip"), () => TimelineCommands.JumpToKey(m_Context, -1)));
+            Add(new ToolbarButton(() => TimelineCommands.StepFrame(m_Context, -1)) { text = "◀", tooltip = UiText.Get("ui.transport.prevFrame.tooltip") });
+            m_Play = new ToolbarButton(TogglePlay) { tooltip = UiText.Get("ui.transport.play.tooltip") };
+            UiIcons.SetIcon(m_Play, UiIcons.Play, "▶");
+            m_Play.style.minWidth = 28;
             Add(m_Play);
-            Add(new ToolbarButton(() => TimelineCommands.StepFrame(m_Context, 1)) { text = ">" });
-            Add(new ToolbarButton(() => SetFrame(m_Context.Document != null ? m_Context.Document.LengthFrames : 0)) { text = ">|" });
-            m_Loop = new ToolbarToggle { text = UiText.Get("ui.transport.loop") };
+            Add(new ToolbarButton(() => TimelineCommands.StepFrame(m_Context, 1)) { text = "▶", tooltip = UiText.Get("ui.transport.nextFrame.tooltip") });
+            Add(UiIcons.ToolbarButton(UiIcons.NextKey, "◆▶", UiText.Get("ui.transport.nextKey.tooltip"), () => TimelineCommands.JumpToKey(m_Context, 1)));
+            Add(UiIcons.ToolbarButton(UiIcons.LastFrame, "▶|", UiText.Get("ui.transport.last.tooltip"),
+                () => SetFrame(m_Context.Document != null ? m_Context.Document.LengthFrames : 0)));
+            Add(new ToolbarButton(() => TimelineCommands.JumpToMiddle(m_Context)) { text = "◆/◆", tooltip = UiText.Get("ui.transport.middle.tooltip") });
+            m_Loop = new ToolbarToggle { text = UiText.Get("ui.transport.loop"), tooltip = UiText.Get("ui.transport.loop.tooltip") };
             m_Loop.RegisterValueChangedCallback(e => m_Context.Session?.Viewport.Time.SetLoop(e.newValue));
             Add(m_Loop);
-            m_Frame = new IntegerField { isDelayed = true };
-            m_Frame.style.width = 60;
+            m_Frame = new IntegerField { isDelayed = true, tooltip = UiText.Get("ui.transport.frame.tooltip") };
+            m_Frame.style.width = 56;
             m_Frame.RegisterValueChangedCallback(e => SetFrame(e.newValue));
             Add(m_Frame);
             m_Length = new Label();
             m_Length.style.unityTextAlign = TextAnchor.MiddleLeft;
             Add(m_Length);
             Add(new ToolbarSpacer { flex = true });
-            Add(new ToolbarButton(() => TimelineCommands.KeySelectedTracks(m_Context))
-            {
-                text = UiText.Get("ui.transport.key"),
-                tooltip = UiText.Get("ui.transport.key.tooltip"),
-            });
-            m_KeyPending = new ToolbarButton(() => TimelineCommands.KeyPending(m_Context)) { text = UiText.Get("ui.transport.keyPending") };
-            Add(m_KeyPending);
-            m_DiscardPending = new ToolbarButton(() => m_Context.Session?.Overrides.ClearPending()) { text = UiText.Get("ui.transport.discardPending") };
-            Add(m_DiscardPending);
+
+            m_Key = new ToolbarButton(() => TimelineCommands.Key(m_Context)) { name = KeyButtonName, tooltip = UiText.Get("ui.transport.key.tooltip") };
+            m_Key.style.unityFontStyleAndWeight = FontStyle.Bold;
+            m_Key.style.minWidth = 84;
+            Add(m_Key);
+            m_KeyMenu = new ToolbarMenu { tooltip = UiText.Get("ui.transport.keyMenu.tooltip") };
+            m_KeyMenu.menu.AppendAction(UiText.Get("ui.transport.keyFullBody"), _ => TimelineCommands.Key(m_Context, KeyScope.FullBody));
+            m_KeyMenu.menu.AppendAction(UiText.Get("ui.transport.keySelection"), _ => TimelineCommands.Key(m_Context, KeyScope.Selection),
+                _ => HasSelection() ? DropdownMenuAction.Status.Normal : DropdownMenuAction.Status.Disabled);
+            m_KeyMenu.menu.AppendSeparator();
+            m_KeyMenu.menu.AppendAction(UiText.Get("ui.transport.discardPending"), _ => TimelineCommands.DiscardPending(m_Context),
+                _ => m_Context.Session != null && m_Context.Session.Overrides.HasPending ? DropdownMenuAction.Status.Normal : DropdownMenuAction.Status.Disabled);
+            Add(m_KeyMenu);
+
             context.Changed += c =>
             {
-                if ((c & (PanelChange.Time | PanelChange.Document | PanelChange.Overrides)) != 0) UpdateState();
+                if ((c & (PanelChange.Time | PanelChange.Document | PanelChange.Overrides | PanelChange.Selection)) != 0) UpdateState();
             };
             UpdateState();
+        }
+
+        /// <summary>キー登録のボタン（テスト用）。</summary>
+        public Button KeyButton => m_Key;
+
+        private bool HasSelection()
+        {
+            var sel = m_Context.Session?.Viewport.Selection;
+            return sel != null && (sel.Tracks.Count > 0 || sel.BonePaths.Count > 0 || sel.ActiveHumanBone >= 0);
         }
 
         private void SetFrame(int frame)
@@ -75,14 +105,35 @@ namespace Dennokoworks.DenAni.Editor.UI.Window
             var session = m_Context.Session;
             bool has = session != null;
             SetEnabled(has);
-            if (!has) return;
+            if (!has)
+            {
+                m_Key.text = UiText.Get("ui.transport.key");
+                return;
+            }
             var time = session.Viewport.Time;
-            m_Play.text = UiText.Get(time.IsPlaying ? "ui.transport.stop" : "ui.transport.play");
+            bool showPlay = !time.IsPlaying;
+            if (showPlay != m_ShowingPlay)
+            {
+                m_ShowingPlay = showPlay;
+                UiIcons.SetIcon(m_Play, showPlay ? UiIcons.Play : UiIcons.Pause, showPlay ? "▶" : "■");
+            }
             m_Loop.SetValueWithoutNotify(time.Loop);
             m_Frame.SetValueWithoutNotify(time.CurrentFrame);
             m_Length.text = UiText.Format("ui.transport.length", session.Document.LengthFrames);
-            m_KeyPending.SetEnabled(!session.Overrides.IsEmpty);
-            m_DiscardPending.SetEnabled(session.Overrides.HasPending);
+
+            int pending = BoneStateQuery.For(session).PendingChannelCount;
+            if (pending > 0)
+            {
+                m_Key.text = UiText.Format("ui.transport.keyWithCount", pending);
+                m_Key.style.backgroundColor = s_KeyAccent;
+                m_Key.style.color = Color.white;
+            }
+            else
+            {
+                m_Key.text = UiText.Get("ui.transport.key");
+                m_Key.style.backgroundColor = new StyleColor(StyleKeyword.Null);
+                m_Key.style.color = new StyleColor(StyleKeyword.Null);
+            }
         }
     }
 }
