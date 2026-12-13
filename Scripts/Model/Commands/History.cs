@@ -55,8 +55,24 @@ namespace Dennokoworks.DenAni.Model.Commands
         public bool CanRedo => m_Cursor < Commands.Count;
         /// <summary>保存した時点の Cursor。戻れなければ <see cref="Unreachable"/>。</summary>
         public int SavedIndex => m_SavedIndex;
-        /// <summary>保存した状態と違うか。</summary>
-        public bool IsDirty => m_SavedIndex != m_Cursor;
+        /// <summary>
+        /// 保存した状態と違うか。保存位置と Cursor の間が、ドキュメントを変えないコマンド（<see cref="IViewOnlyCommand"/>）だけなら Dirty にしない。
+        /// </summary>
+        public bool IsDirty
+        {
+            get
+            {
+                if (m_SavedIndex == m_Cursor) return false;
+                if (m_SavedIndex == Unreachable) return true;
+                var cmds = Commands;
+                int lo = Math.Min(m_SavedIndex, m_Cursor);
+                int hi = Math.Max(m_SavedIndex, m_Cursor);
+                if (lo < 0 || hi > cmds.Count) return true;
+                for (int i = lo; i < hi; i++)
+                    if (!(cmds[i] is IViewOnlyCommand)) return true;
+                return false;
+            }
+        }
         public IReadOnlyList<IDocumentCommand> Commands => CommandList;
 
         private List<IDocumentCommand> CommandList => m_Commands ?? (m_Commands = new List<IDocumentCommand>());

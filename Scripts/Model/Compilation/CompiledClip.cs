@@ -34,6 +34,42 @@ namespace Dennokoworks.DenAni.Model.Compilation
             m_GlobalDiagnostics = globalDiagnostics ?? new List<CompileDiagnostic>();
         }
 
+        private CompiledClip(CompiledClip source, Dictionary<ChannelId, CompiledCurve> curves, bool isStepped)
+        {
+            Mode = source.Mode;
+            FrameRate = source.FrameRate;
+            LengthFrames = source.LengthFrames;
+            LengthSeconds = source.LengthSeconds;
+            Settings = source.Settings;
+            Events = source.Events;
+            ObjectReferenceTracks = source.ObjectReferenceTracks;
+            Revision = source.Revision;
+            m_Curves = curves;
+            m_Changed = source.m_Changed;
+            IsFullRebuild = source.IsFullRebuild;
+            m_GlobalDiagnostics = source.m_GlobalDiagnostics;
+            IsStepped = isStepped;
+        }
+
+        /// <summary>
+        /// すべてのカーブを階段（<see cref="CompiledCurve.ToStepped"/>）にしたコピー（ブロッキングのプレビュー用。UI_UX_PLAN.md §4.5）。
+        /// 保存や書き出しには使わないこと。convert を渡すと、カーブごとの変換をそれに任せる（キャッシュ用）。
+        /// 設定、イベント、<see cref="ChangedChannels"/>、<see cref="IsFullRebuild"/> は元のものを引き継ぐ。
+        /// </summary>
+        public CompiledClip WithStepInterpolation(Func<CompiledCurve, CompiledCurve> convert = null)
+        {
+            var curves = new Dictionary<ChannelId, CompiledCurve>(m_Curves.Count);
+            foreach (var kv in m_Curves)
+            {
+                var c = kv.Value;
+                curves[kv.Key] = c.IsPassthrough ? c : (convert != null ? convert(c) : c.ToStepped()) ?? c;
+            }
+            return new CompiledClip(this, curves, true);
+        }
+
+        /// <summary>階段にしたプレビュー用のコピーか（<see cref="WithStepInterpolation"/>）。</summary>
+        public bool IsStepped { get; }
+
         public CompileMode Mode { get; }
         public float FrameRate { get; }
         public int LengthFrames { get; }

@@ -268,10 +268,38 @@ namespace Dennokoworks.DenAni.Model.Viewport
         [SerializeField] private TimeState m_Time = new TimeState();
         [SerializeField] private ChannelOverrideBuffer m_Overrides = new ChannelOverrideBuffer();
         [SerializeField] private ViewFilter m_Filter = new ViewFilter();
+        // 既定は仕上げ（従来の挙動）。新しいセッションでは SessionService がユーザー設定の既定値を入れる
+        [SerializeField] private WorkMode m_WorkMode = WorkMode.Refine;
 
         public SelectionState Selection => m_Selection ?? (m_Selection = new SelectionState());
         public TimeState Time => m_Time ?? (m_Time = new TimeState());
         public ChannelOverrideBuffer Overrides => m_Overrides ?? (m_Overrides = new ChannelOverrideBuffer());
         public ViewFilter Filter => m_Filter ?? (m_Filter = new ViewFilter());
+
+        /// <summary>作業モードが変わったとき。</summary>
+        public event Action WorkModeChanged;
+
+        /// <summary>作業モード（UI_UX_PLAN.md §4.5）。ドキュメントには影響しない。</summary>
+        public WorkMode WorkMode => m_WorkMode;
+
+        /// <summary>プレビューと基準ポーズをステップ評価するか（ブロッキングのとき）。</summary>
+        public bool IsStepEvaluation => m_WorkMode == WorkMode.Blocking;
+
+        /// <summary>作業モードを設定する。変わったら true（<see cref="WorkModeChanged"/> を発行する）。</summary>
+        public bool SetWorkMode(WorkMode mode)
+        {
+            if (mode != WorkMode.Blocking && mode != WorkMode.Refine) throw new ArgumentOutOfRangeException(nameof(mode));
+            if (m_WorkMode == mode) return false;
+            m_WorkMode = mode;
+            WorkModeChanged?.Invoke();
+            return true;
+        }
+
+        /// <summary>ブロッキングと仕上げを切り替え、新しいモードを返す。</summary>
+        public WorkMode ToggleWorkMode()
+        {
+            SetWorkMode(m_WorkMode == WorkMode.Blocking ? WorkMode.Refine : WorkMode.Blocking);
+            return m_WorkMode;
+        }
     }
 }

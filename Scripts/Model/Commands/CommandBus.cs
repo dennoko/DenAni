@@ -1,5 +1,6 @@
 using System;
 using Dennokoworks.DenAni.Model.Document;
+using Dennokoworks.DenAni.Model.Viewport;
 
 namespace Dennokoworks.DenAni.Model.Commands
 {
@@ -56,6 +57,11 @@ namespace Dennokoworks.DenAni.Model.Commands
         public IReadOnlyClipDocument Document => m_Document;
         public History History { get; }
 
+        /// <summary>
+        /// <see cref="IViewOnlyCommand"/> が変えるビューの状態（EditSession が設定する）。null ならビューだけのコマンドは何もしない。
+        /// </summary>
+        public ViewportState Viewport { get; set; }
+
         /// <summary>ドキュメントが変わったとき（実行、Undo、Redo）。</summary>
         public event Action<DocumentChangedEventArgs> DocumentChanged;
 
@@ -73,10 +79,13 @@ namespace Dennokoworks.DenAni.Model.Commands
         public bool Execute(IDocumentCommand command, bool allowMerge = true)
         {
             if (command == null) throw new ArgumentNullException(nameof(command));
-            var changes = Run(ctx => command.Apply(ctx));
-            if (changes.IsEmpty) return false;
+            var view = command as IViewOnlyCommand;
+            bool viewChanged = false;
+            var changes = Run(ctx => command.Apply(ctx), view != null ? () => viewChanged = view.ApplyView(Viewport) : (Action)null);
+            if (changes.IsEmpty && !viewChanged) return false;
             var result = History.Push(command, allowMerge);
-            Raise(changes, result == HistoryPushResult.Merged ? DocumentChangeOrigin.ExecuteMerged : DocumentChangeOrigin.Execute, command, command.AfterApply);
+            if (!changes.IsEmpty)
+                Raise(changes, result == HistoryPushResult.Merged ? DocumentChangeOrigin.ExecuteMerged : DocumentChangeOrigin.Execute, command, command.AfterApply);
             return true;
         }
 
@@ -85,9 +94,10 @@ namespace Dennokoworks.DenAni.Model.Commands
         {
             var command = History.PeekUndo();
             if (command == null) return false;
-            var changes = Run(ctx => command.Revert(ctx));
+            var view = command as IViewOnlyCommand;
+            var changes = Run(ctx => command.Revert(ctx), view != null ? () => view.RevertView(Viewport) : (Action)null);
             History.StepBack();
-            Raise(changes, DocumentChangeOrigin.Undo, command, command.AfterRevert);
+            if (!changes.IsEmpty || view == null) Raise(changes, DocumentChangeOrigin.Undo, command, command.AfterRevert);
             return true;
         }
 
@@ -96,9 +106,10 @@ namespace Dennokoworks.DenAni.Model.Commands
         {
             var command = History.PeekRedo();
             if (command == null) return false;
-            var changes = Run(ctx => command.Apply(ctx));
+            var view = command as IViewOnlyCommand;
+            var changes = Run(ctx => command.Apply(ctx), view != null ? () => view.ApplyView(Viewport) : (Action)null);
             History.StepForward();
-            Raise(changes, DocumentChangeOrigin.Redo, command, command.AfterApply);
+            if (!changes.IsEmpty || view == null) Raise(changes, DocumentChangeOrigin.Redo, command, command.AfterApply);
             return true;
         }
 
@@ -115,7 +126,7 @@ namespace Dennokoworks.DenAni.Model.Commands
         /// <summary>現在の状態を保存済みとして記録する（保存は Undo の対象外。P1-UNDO-07）。</summary>
         public void MarkSaved() => History.MarkSaved();
 
-        private ChangeSet Run(Action<IDocumentMutationContext> action)
+        private ChangeSet Run(Action<IDocumentMutationContext> action, Action viewAction = null)
         {
             if (m_Busy) throw new InvalidOperationException("CommandBus is busy. Commands cannot be executed re-entrantly (e.g. from DocumentChanged handlers).");
             m_Busy = true;
@@ -123,6 +134,8 @@ namespace Dennokoworks.DenAni.Model.Commands
             try
             {
                 action(ctx);
+                // ビューの変更も処理中（IsBusy）として行う（時刻の変更などから再入しないように）
+                viewAction?.Invoke();
                 ctx.Commit();
                 return ctx.Changes;
             }

@@ -51,6 +51,50 @@ namespace Dennokoworks.DenAni.Model.Evaluation
             return EvaluateSegment(keys[i], keys[i + 1], time);
         }
 
+        /// <summary>
+        /// ステップ評価で、キーの時刻とみなす許容差（秒）。評価する時刻の直後（この範囲内）にキーがあれば、そのキーの値を返す
+        /// （フレームの時刻とキーの時刻の丸め誤差で、キーの上なのに前のキーの値になるのを防ぐ）。
+        /// </summary>
+        public const float StepTimeTolerance = 1e-5f;
+
+        /// <summary>
+        /// ステップ評価（ブロッキングの表示用。UI_UX_PLAN.md §4.5）: キーの間は前のキーの値を保つ。キーの上ではそのキーの値。
+        /// 先頭より前と末尾より後、ラップモードの扱いは <see cref="Evaluate(IReadOnlyCurve, float)"/> と同じ。保存するカーブは変えない。
+        /// </summary>
+        public static float EvaluateStep(IReadOnlyCurve curve, float time)
+        {
+            if (curve == null) throw new ArgumentNullException(nameof(curve));
+            return EvaluateStep(curve.Keys, time, curve.PreWrapMode, curve.PostWrapMode);
+        }
+
+        /// <summary>キー列をステップ評価する（キーは時刻順であること）。</summary>
+        public static float EvaluateStep(IReadOnlyList<Key> keys, float time, WrapMode preWrap = WrapMode.ClampForever, WrapMode postWrap = WrapMode.ClampForever)
+        {
+            if (keys == null) throw new ArgumentNullException(nameof(keys));
+            int n = keys.Count;
+            if (n == 0) return 0f;
+            if (n == 1) return keys[0].Value;
+
+            float start = keys[0].Time;
+            float end = keys[n - 1].Time;
+            if (float.IsNaN(time)) return keys[0].Value;
+
+            if (time < start)
+            {
+                if (start - time <= StepTimeTolerance) return keys[0].Value;
+                if (!TryWrap(preWrap, start, end, ref time)) return keys[0].Value;
+            }
+            else if (time > end || (time == end && postWrap == WrapMode.Loop))
+            {
+                if (!TryWrap(postWrap, start, end, ref time)) return keys[n - 1].Value;
+            }
+
+            return keys[FindSegment(keys, time + StepTimeTolerance)].Value;
+        }
+
+        /// <summary>step なら <see cref="EvaluateStep(IReadOnlyCurve, float)"/>、そうでなければ <see cref="Evaluate(IReadOnlyCurve, float)"/>。</summary>
+        public static float Evaluate(IReadOnlyCurve curve, float time, bool step) => step ? EvaluateStep(curve, time) : Evaluate(curve, time);
+
         /// <summary>time を含む区間の左キーのインデックス（keys[i].Time &lt;= time となる最大の i）。time が先頭より前なら 0。</summary>
         public static int FindSegment(IReadOnlyList<Key> keys, float time)
         {

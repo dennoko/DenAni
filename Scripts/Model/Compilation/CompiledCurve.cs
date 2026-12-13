@@ -80,6 +80,9 @@ namespace Dennokoworks.DenAni.Model.Compilation
         /// <summary>評価する。</summary>
         public float Evaluate(float time) => CurveEvaluator.Evaluate(m_Keys, time, PreWrapMode, PostWrapMode);
 
+        /// <summary>ステップ評価（キーの間は前のキーの値。<see cref="CurveEvaluator.EvaluateStep(IReadOnlyList{Key}, float, WrapMode, WrapMode)"/>）。</summary>
+        public float EvaluateStep(float time) => CurveEvaluator.EvaluateStep(m_Keys, time, PreWrapMode, PostWrapMode);
+
         /// <summary>キーを差し替えたコピー（診断は引き継ぐ）。</summary>
         public CompiledCurve WithKeys(IReadOnlyList<Key> keys) =>
             new CompiledCurve(Channel, keys, PreWrapMode, PostWrapMode, IsPassthrough, m_Diagnostics);
@@ -89,6 +92,28 @@ namespace Dennokoworks.DenAni.Model.Compilation
         {
             var list = new List<CompileDiagnostic>(m_Diagnostics) { diagnostic };
             return new CompiledCurve(Channel, m_Keys, PreWrapMode, PostWrapMode, IsPassthrough, list);
+        }
+
+        /// <summary>
+        /// すべてのキーを階段（Constant。接線 +∞）にしたコピー（ブロッキングのプレビュー用。UI_UX_PLAN.md §4.5）。
+        /// Passthrough とキーの無いカーブは自分を返す。値と時刻は変えない。
+        /// </summary>
+        public CompiledCurve ToStepped()
+        {
+            if (IsPassthrough || m_Keys.Length == 0) return this;
+            var keys = new Key[m_Keys.Length];
+            for (int i = 0; i < keys.Length; i++)
+            {
+                var k = m_Keys[i];
+                k.InTangent = float.PositiveInfinity;
+                k.OutTangent = float.PositiveInfinity;
+                k.LeftTangentMode = TangentMode.Constant;
+                k.RightTangentMode = TangentMode.Constant;
+                k.Broken = true;
+                k.WeightedMode = WeightedMode.None;
+                keys[i] = k;
+            }
+            return new CompiledCurve(Channel, keys, PreWrapMode, PostWrapMode, false, m_Diagnostics);
         }
 
         /// <summary>Curve に変換する（編集やテスト用）。</summary>
