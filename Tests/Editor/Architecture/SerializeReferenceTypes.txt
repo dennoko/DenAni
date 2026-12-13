@@ -1,5 +1,12 @@
 # [SerializeReference] で保持されうる型の一覧（ArchitectureTests.SerializeReferenceTypes_MatchBaseline が比較する）。
 # 形式: アセンブリ名|型の完全名（序数順）。型を追加・改名・移動したら、改名・移動なら [MovedFrom] を付けたうえでこの一覧を更新する。
+Dennokoworks.DenAni.Editor.Features|Dennokoworks.DenAni.Editor.Features.Colliders.ContactSettingsExtension
+Dennokoworks.DenAni.Editor.Features|Dennokoworks.DenAni.Editor.Features.Fbik.FbikSettingsExtension
+Dennokoworks.DenAni.Editor.Features|Dennokoworks.DenAni.Editor.Features.FootIk.FootIkSettingsExtension
+Dennokoworks.DenAni.Editor.Features|Dennokoworks.DenAni.Editor.Features.Layers.LayerPropertiesCommand
+Dennokoworks.DenAni.Editor.Features|Dennokoworks.DenAni.Editor.Features.Layers.LayerSetExtension
+Dennokoworks.DenAni.Editor.Features|Dennokoworks.DenAni.Editor.Features.Layers.LayerStructureCommand
+Dennokoworks.DenAni.Editor.Features|Dennokoworks.DenAni.Editor.Features.Layers.LayerTrackKeysCommand
 Dennokoworks.DenAni.Model|Dennokoworks.DenAni.Model.Commands.AddTrackCommand
 Dennokoworks.DenAni.Model|Dennokoworks.DenAni.Model.Commands.CompositeCommand
 Dennokoworks.DenAni.Model|Dennokoworks.DenAni.Model.Commands.RemoveTrackCommand
