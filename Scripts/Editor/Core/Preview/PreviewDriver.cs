@@ -137,6 +137,9 @@ namespace Dennokoworks.DenAni.Editor.Core.Preview
         {
             if (m_Graph != null && m_Graph.IsValid) return;
             DisposeGraph();
+            // カーブの無い成分（位置の y だけ動かさない等）は Animator が束縛した時点の値になるので、
+            // 今のシーンの値で束縛し直す（まだ何もサンプリングしていない＝シーンが元の値のときだけ）
+            if (m_Recorded.Count == 0) m_Animator.Rebind();
             m_Graph = ManagedPlayableGraph.Create("Preview", m_Animator, DirectorUpdateMode.Manual, m_OwnerTag);
             m_ClipBuilder = new PreviewClipBuilder();
             m_Binder = new OverrideJobBinder(m_Animator);
