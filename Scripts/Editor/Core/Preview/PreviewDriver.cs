@@ -35,6 +35,8 @@ namespace Dennokoworks.DenAni.Editor.Core.Preview
         private PreviewClipBuilder m_ClipBuilder;
         private readonly HashSet<EditorCurveBinding> m_Recorded = new HashSet<EditorCurveBinding>();
         private readonly List<EditorCurveBinding> m_ToRecord = new List<EditorCurveBinding>();
+        // AnimationMode でサンプリングする前のシーンの値（カーブの無い成分を埋めるため。Stop で忘れる）
+        private readonly Dictionary<EditorCurveBinding, float> m_Originals = new Dictionary<EditorCurveBinding, float>();
         private bool m_Disposed;
 
         public PreviewDriver(GameObject root, string ownerTag = ManagedPlayableGraph.SessionOwnerTag)
@@ -77,6 +79,7 @@ namespace Dennokoworks.DenAni.Editor.Core.Preview
         {
             if (m_Driver != null && AnimationModeCompat.IsActive(m_Driver)) AnimationModeCompat.Stop(m_Driver);
             m_Recorded.Clear();
+            m_Originals.Clear();
             LastSampleTime = float.NaN;
         }
 
@@ -92,10 +95,15 @@ namespace Dennokoworks.DenAni.Editor.Core.Preview
             StartAnimationMode();
             EnsureGraph();
 
-            if (compiled != null && m_ClipBuilder.Apply(compiled))
+            if (compiled != null)
             {
-                RebuildClipPlayable();
-                CollectCurveBindings(compiled);
+                CaptureOriginals(compiled);
+                if (m_ClipBuilder.Apply(compiled, GetOriginal))
+                {
+                    RebuildClipPlayable();
+                    CollectCurveBindings(compiled);
+                    foreach (var b in m_ClipBuilder.FillBindings) m_ToRecord.Add(b);
+                }
             }
 
             UpdateOverrides(overrides);
@@ -137,9 +145,6 @@ namespace Dennokoworks.DenAni.Editor.Core.Preview
         {
             if (m_Graph != null && m_Graph.IsValid) return;
             DisposeGraph();
-            // カーブの無い成分（位置の y だけ動かさない等）は Animator が束縛した時点の値になるので、
-            // 今のシーンの値で束縛し直す（まだ何もサンプリングしていない＝シーンが元の値のときだけ）
-            if (m_Recorded.Count == 0) m_Animator.Rebind();
             m_Graph = ManagedPlayableGraph.Create("Preview", m_Animator, DirectorUpdateMode.Manual, m_OwnerTag);
             m_ClipBuilder = new PreviewClipBuilder();
             m_Binder = new OverrideJobBinder(m_Animator);
@@ -188,6 +193,35 @@ namespace Dennokoworks.DenAni.Editor.Core.Preview
             m_Binder.WriteValues(effective);
         }
 
+        /// <summary>
+        /// compiled に新しく現れた Transform の位置・回転・スケールについて、全成分の今の値を覚える。
+        /// 現れたばかりのプロパティはまだサンプリングしていないので、シーンの元の値である。
+        /// </summary>
+        private void CaptureOriginals(CompiledClip compiled)
+        {
+            foreach (var kv in compiled.Curves)
+            {
+                if (kv.Key.Kind != ChannelKind.Binding || !BindingClassifier.TryGetEditorBinding(kv.Key, out var b)) continue;
+                if (b.type != typeof(Transform)) continue;
+                int dot = b.propertyName.LastIndexOf('.');
+                if (dot <= 0) continue;
+                string prefix = b.propertyName.Substring(0, dot + 1);
+                string[] axes = prefix == "m_LocalRotation." ? new[] { "x", "y", "z", "w" } : new[] { "x", "y", "z" };
+                foreach (var axis in axes)
+                {
+                    var c = EditorCurveBinding.FloatCurve(b.path, typeof(Transform), prefix + axis);
+                    if (m_Originals.ContainsKey(c)) continue;
+                    m_Originals[c] = AnimationUtility.GetFloatValue(m_Root, c, out float v) ? v : 0f;
+                }
+            }
+        }
+
+        private float GetOriginal(EditorCurveBinding binding)
+        {
+            if (m_Originals.TryGetValue(binding, out float v)) return v;
+            return AnimationUtility.GetFloatValue(m_Root, binding, out v) ? v : 0f;
+        }
+
         private void CollectCurveBindings(CompiledClip compiled)
         {
             foreach (var kv in compiled.Curves)
@@ -229,6 +263,7 @@ namespace Dennokoworks.DenAni.Editor.Core.Preview
                 // AnimationMode をやり直した後は記録し直す
                 CollectHumanoidBindings();
                 if (m_ClipBuilder?.Last != null) CollectCurveBindings(m_ClipBuilder.Last);
+                if (m_ClipBuilder != null) foreach (var b in m_ClipBuilder.FillBindings) m_ToRecord.Add(b);
                 if (m_Binder != null)
                 {
                     foreach (var ch in m_Binder.BoundChannels)
