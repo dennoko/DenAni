@@ -8,8 +8,7 @@ namespace Dennokoworks.DenAni.Model.Document
     /// <list type="bullet">
     /// <item>Linear: 隣のキーへの傾き（端の外側は変更しない）</item>
     /// <item>ClampedAuto: 端のキーは 0。中間のキーは、前後の値の差の符号が異なる（極値）か一方が 0 なら 0。
-    ///   そうでなければ前後のキーを結ぶ傾き（時間で重み付けした中心差分）を、オーバーシュートしないように
-    ///   左右の区間の傾きの 3 倍以下に制限したもの</item>
+    ///   そうでなければ前後のキーを結ぶ傾きを、4·min(|dv1|, |dv2|) / (前後の時間差) で頭打ちにしたもの</item>
     /// <item>Auto（旧来）: 端のキーは隣のキーへの傾き。中間のキーは左右の区間の傾きの単純平均（AnimationCurve.SmoothTangents(i, 0) と同じ）</item>
     /// <item>Free: 左右とも Free で Broken でなければ out = in</item>
     /// <item>Constant: 接線を +∞ にする</item>
@@ -32,6 +31,8 @@ namespace Dennokoworks.DenAni.Model.Document
             var left = key.LeftTangentMode;
             var right = key.RightTangentMode;
             int n = keys.Count;
+            // キーが 1 つだけなら、Auto 系の接線は変えない（Unity と同じ）
+            bool autoApplies = n >= 2;
 
             if (left == TangentMode.Linear && index >= 1)
                 key.InTangent = LinearTangent(keys[index], keys[index - 1]);
@@ -39,14 +40,14 @@ namespace Dennokoworks.DenAni.Model.Document
                 key.OutTangent = LinearTangent(keys[index], keys[index + 1]);
 
             // Auto 系は片側だけでも左右の両方を書き換える（Unity と同じ。Unity 上の比較テストで確認）
-            if (left == TangentMode.ClampedAuto || right == TangentMode.ClampedAuto)
+            if (autoApplies && (left == TangentMode.ClampedAuto || right == TangentMode.ClampedAuto))
             {
                 float t = ClampedAutoTangent(keys, index);
                 key.InTangent = t;
                 key.OutTangent = t;
             }
 
-            if (left == TangentMode.Auto || right == TangentMode.Auto)
+            if (autoApplies && (left == TangentMode.Auto || right == TangentMode.Auto))
             {
                 float t = AutoTangent(keys, index);
                 key.InTangent = t;
@@ -93,21 +94,18 @@ namespace Dennokoworks.DenAni.Model.Document
             var prev = keys[index - 1];
             var key = keys[index];
             var next = keys[index + 1];
-            float dt1 = key.Time - prev.Time;
-            float dt2 = next.Time - key.Time;
+            float dt = next.Time - prev.Time;
             float dv1 = key.Value - prev.Value;
             float dv2 = next.Value - key.Value;
-            if (dt1 <= 0f || dt2 <= 0f) return 0f;
+            if (!(dt > 0f)) return 0f;
             // 極値、または片側が平坦ならフラットにする（オーバーシュートしない）
             if (dv1 * dv2 <= 0f) return 0f;
 
-            float m1 = dv1 / dt1;
-            float m2 = dv2 / dt2;
-            float slope = (next.Value - prev.Value) / (dt1 + dt2);
-            // エルミートの制御点（重み 1/3）が隣の値を超えないように制限する
-            float limit = 3f * Math.Min(Math.Abs(m1), Math.Abs(m2));
-            if (Math.Abs(slope) > limit) slope = Math.Sign(slope) * limit;
-            return slope;
+            // 前後のキーを結ぶ傾きを、4·min(|dv1|, |dv2|) / (前後の時間差) で頭打ちにする
+            // （Unity の AnimationUtility が計算した 310 通りの値と一致することを確かめた式）
+            float sum = Math.Abs(dv1 + dv2);
+            float limit = 4f * Math.Min(Math.Abs(dv1), Math.Abs(dv2));
+            return Math.Sign(dv1) * Math.Min(sum, limit) / dt;
         }
 
         /// <summary>Auto（旧来）の接線。端のキーは隣のキーへの傾き（AnimationCurve.SmoothTangents と同じ）。</summary>

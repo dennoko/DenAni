@@ -246,13 +246,17 @@ namespace Dennokoworks.DenAni.Tests.Model
         }
 
         [Test]
-        public void ClampedAuto_SingleKey_IsFlat()
+        public void AutoModes_SingleKey_KeepTheirTangents()
         {
-            var k = Keys(TangentMode.ClampedAuto, 0f, 5f);
-            k[0] = k[0].WithTangents(3f, 3f);
-            TangentRules.UpdateAllTangents(k);
-            Assert.AreEqual(0f, k[0].InTangent);
-            Assert.AreEqual(0f, k[0].OutTangent);
+            // キーが 1 つだけなら Unity は接線を変えない
+            foreach (var mode in new[] { TangentMode.ClampedAuto, TangentMode.Auto })
+            {
+                var k = Keys(mode, 0f, 5f);
+                k[0] = k[0].WithTangents(0.5f, -0.5f);
+                TangentRules.UpdateAllTangents(k);
+                Assert.AreEqual(0.5f, k[0].InTangent, mode.ToString());
+                Assert.AreEqual(-0.5f, k[0].OutTangent, mode.ToString());
+            }
         }
 
         [TestCase(0f, 0f, 1f, 1f, 2f, 2f, 1f)]          // 等間隔の直線
@@ -260,7 +264,9 @@ namespace Dennokoworks.DenAni.Tests.Model
         [TestCase(0f, 0f, 1f, 1f, 2f, 1f, 0f)]          // 右が平坦
         [TestCase(0f, 1f, 1f, 1f, 2f, 3f, 0f)]          // 左が平坦
         [TestCase(0f, 0f, 1f, 1f, 3f, 2f, 0.6666667f)]  // 不等間隔（中心差分）
-        [TestCase(0f, 0f, 1f, 1f, 2f, 1.01f, 0.03f)]    // オーバーシュート防止の制限（3 × 右の傾き）
+        [TestCase(0f, 0f, 1f, 1f, 2f, 1.01f, 0.02f)]    // 頭打ち: 4·min(|dv|) / 前後の時間差 = 4·0.01/2
+        [TestCase(0f, 1f, 0.1f, 1f + 1f, 3f, 3f, 0.6666667f)] // 頭打ちしない: (2)/3（4·min = 4 を超えない）
+        [TestCase(0.1f, 1f, 3f, 2f, 3.2f, 10f, 1.2903226f)] // 不等間隔の頭打ち（Unity の値）: 4·1/3.1
         [TestCase(0f, 0f, 1f, -1f, 2f, -2f, -1f)]       // 減少
         public void ClampedAuto_MiddleKey(float t0, float v0, float t1, float v1, float t2, float v2, float expected)
         {
