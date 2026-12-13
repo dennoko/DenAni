@@ -97,8 +97,7 @@ namespace Dennokoworks.DenAni.Editor.Core.ClipIO
             {
                 if (current.Contains(ch)) continue;
                 if (!BindingClassifier.TryGetEditorBinding(ch, out var b)) { result.Skipped.Add(ch); continue; }
-                bindings.Add(b);
-                curves.Add(null);
+                RemoveCurve(target, b);
                 result.Removed++;
             }
             if (bindings.Count > 0) AnimationUtility.SetEditorCurves(target, bindings.ToArray(), curves.ToArray());
@@ -123,8 +122,7 @@ namespace Dennokoworks.DenAni.Editor.Core.ClipIO
                 var ch = BindingClassifier.ToChannelId(existing);
                 if (compiled.Contains(ch)) continue;
                 if (existing.type == null) continue;
-                bindings.Add(existing);
-                curves.Add(null);
+                RemoveCurve(target, existing);
                 result.Removed++;
             }
             foreach (var ch in compiled.Channels)
@@ -170,6 +168,10 @@ namespace Dennokoworks.DenAni.Editor.Core.ClipIO
             AnimationUtility.SetAnimationEvents(target, includeEvents ? ToUnityEvents(compiled.Events) : Array.Empty<AnimationEvent>());
             return result;
         }
+
+        // SetEditorCurves に null を渡しても削除されないため、削除は 1 本ずつ SetEditorCurve(null) で行う
+        private static void RemoveCurve(AnimationClip target, EditorCurveBinding binding) =>
+            AnimationUtility.SetEditorCurve(target, binding, null);
 
         /// <summary>クリップの設定、fps、イベントを書く。</summary>
         public static void WriteSettingsAndEvents(AnimationClip target, CompiledClip compiled)
