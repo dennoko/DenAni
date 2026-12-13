@@ -156,10 +156,15 @@ namespace Dennokoworks.DenAni.Editor.Features.FootIk
     /// </summary>
     public sealed class FootIkAvatarService : IAvatarService
     {
-        public FootIkAvatarService(IHumanoidPoseConverter converter, float humanScale)
+        /// <summary>ownsConverter が true なら、破棄のときに変換器も破棄する（共有の変換器を使うなら false）。</summary>
+        public FootIkAvatarService(IHumanoidPoseConverter converter, float humanScale, bool ownsConverter = true)
         {
-            Solver = new ConverterFootIkGoalSolver(converter, humanScale, ownsConverter: true);
+            Solver = new ConverterFootIkGoalSolver(converter, humanScale, ownsConverter);
+            OwnsConverter = ownsConverter;
         }
+
+        /// <summary>自分で作った変換器か（false なら Core の HumanoidPoseService と共有している）。</summary>
+        public bool OwnsConverter { get; }
 
         public ConverterFootIkGoalSolver Solver { get; private set; }
 
@@ -178,8 +183,14 @@ namespace Dennokoworks.DenAni.Editor.Features.FootIk
 
         public bool IsSupported(AvatarContext avatar) => avatar != null && avatar.IsHumanoid && avatar.Animator != null && avatar.AvatarAsset != null;
 
+        /// <summary>
+        /// サービスを作る。Core の <see cref="HumanoidPoseService"/>（Order 0 で先に作られる）があれば、その変換器を共有する（WP5b）。
+        /// 無ければ自分で作る。
+        /// </summary>
         public IAvatarService Create(AvatarContext avatar)
         {
+            var shared = avatar.GetService<HumanoidPoseService>();
+            if (shared != null && !shared.IsDisposed) return new FootIkAvatarService(shared.Converter, avatar.HumanScale, ownsConverter: false);
             var converter = ProxyPoseConverter.Create(avatar.Animator);
             try { return new FootIkAvatarService(converter, avatar.HumanScale); }
             catch

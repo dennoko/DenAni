@@ -20,7 +20,7 @@ namespace Dennokoworks.DenAni.Editor.Features.Layers
         public const string NoLayerKey = "layers.notFound";
         public const string SessionOnlyNoticeKey = "layers.sessionOnlyNotice";
         public const string NoLayersKey = "layers.none";
-        public const string LockedTrackKey = "op.lockedTrack";
+        public const string LockedTrackKey = "features.lockedTrackSkipped";
 
         /// <summary>ドキュメントにレイヤーがあるか（セッション終了の確認でレイヤーが失われる旨を出すかの判定。P2-LAY-05）。</summary>
         public static bool HasLayers(IReadOnlyClipDocument document) => (document?.GetExtension<LayerSetExtension>()?.Count ?? 0) > 0;
@@ -285,7 +285,7 @@ namespace Dennokoworks.DenAni.Editor.Features.Layers
             {
                 if (track.Locked)
                 {
-                    result.Warnings.Add(LayerOperations.LockedTrackKey);
+                    if (!result.Warnings.Contains(LayerOperations.LockedTrackKey)) result.Warnings.Add(LayerOperations.LockedTrackKey);
                     return;
                 }
                 setKeys.Add(document, track.Id, curve.Keys);

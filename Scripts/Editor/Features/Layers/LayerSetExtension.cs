@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using Dennokoworks.DenAni.Model.Channels;
 using Dennokoworks.DenAni.Model.Document;
 using Dennokoworks.DenAni.Model.Extensions;
-using Dennokoworks.DenAni.Model.Serialization;
 using UnityEngine;
 
 namespace Dennokoworks.DenAni.Editor.Features.Layers
@@ -120,13 +119,13 @@ namespace Dennokoworks.DenAni.Editor.Features.Layers
                     id = l.Id,
                     name = p.Name,
                     mode = (int)p.Mode,
-                    weight = p.Weight,
+                    weightBits = Bits(p.Weight),
                     muted = p.Muted,
                     solo = p.Solo,
                     humanParts = p.Mask.HumanParts,
                     includeNonHumanoid = p.Mask.IncludeNonHumanoid,
                     excludedPaths = new List<string>(p.Mask.ExcludedPaths),
-                    additiveReferenceTime = p.AdditiveReferenceTime,
+                    additiveReferenceTimeBits = Bits(p.AdditiveReferenceTime),
                 };
                 foreach (var t in l.Tracks)
                 {
@@ -136,7 +135,7 @@ namespace Dennokoworks.DenAni.Editor.Features.Layers
                         preWrap = (int)t.Curve.PreWrapMode,
                         postWrap = (int)t.Curve.PostWrapMode,
                     };
-                    foreach (var k in t.Curve.Keys) td.keys.Add(JournalConverter.ToDto(k));
+                    foreach (var k in t.Curve.Keys) WriteKey(k, td.keys);
                     ld.tracks.Add(td);
                 }
                 dto.layers.Add(ld);
@@ -158,8 +157,8 @@ namespace Dennokoworks.DenAni.Editor.Features.Layers
             {
                 if (ld == null || ld.id <= 0 || Find(ld.id) != null) continue;
                 var mode = Enum.IsDefined(typeof(LayerBlendMode), ld.mode) ? (LayerBlendMode)ld.mode : LayerBlendMode.Override;
-                var props = new LayerProperties(ld.name, mode, ld.weight, ld.muted, ld.solo,
-                    new LayerMaskData(ld.humanParts, ld.includeNonHumanoid, ld.excludedPaths), ld.additiveReferenceTime);
+                var props = new LayerProperties(ld.name, mode, Float(ld.weightBits), ld.muted, ld.solo,
+                    new LayerMaskData(ld.humanParts, ld.includeNonHumanoid, ld.excludedPaths), Float(ld.additiveReferenceTimeBits));
                 var layer = new AnimationLayer(ld.id, props);
                 if (ld.tracks != null)
                 {
@@ -167,7 +166,8 @@ namespace Dennokoworks.DenAni.Editor.Features.Layers
                     {
                         if (td == null || !ChannelId.TryParse(td.channel, out var ch)) continue;
                         var keys = new List<Key>();
-                        if (td.keys != null) foreach (var kd in td.keys) if (kd != null) keys.Add(JournalConverter.FromDto(kd));
+                        if (td.keys != null)
+                            for (int i = 0; i + KeyInts <= td.keys.Count; i += KeyInts) keys.Add(ReadKey(td.keys, i));
                         var curve = new Curve(keys) { PreWrapMode = (WrapMode)td.preWrap, PostWrapMode = (WrapMode)td.postWrap };
                         layer.SetCurve(ch, curve);
                     }
@@ -175,6 +175,46 @@ namespace Dennokoworks.DenAni.Editor.Features.Layers
                 m_Layers.Add(layer);
             }
         }
+
+        // キーは float のビット列で書く（JSON の小数の往復で値が変わらないように。∞ と NaN もそのまま書ける）
+        private const int KeyInts = 15;
+
+        private static int Bits(float v) => BitConverter.ToInt32(BitConverter.GetBytes(v), 0);
+        private static float Float(int bits) => BitConverter.ToSingle(BitConverter.GetBytes(bits), 0);
+
+        private static void WriteKey(Key k, List<int> o)
+        {
+            o.Add(Bits(k.Time));
+            o.Add(Bits(k.Value));
+            o.Add(Bits(k.InTangent));
+            o.Add(Bits(k.OutTangent));
+            o.Add(Bits(k.InWeight));
+            o.Add(Bits(k.OutWeight));
+            o.Add((int)k.WeightedMode);
+            o.Add((int)k.LeftTangentMode);
+            o.Add((int)k.RightTangentMode);
+            o.Add(k.Broken ? 1 : 0);
+            o.Add((int)k.Ease.Kind);
+            o.Add(Bits(k.Ease.X1));
+            o.Add(Bits(k.Ease.Y1));
+            o.Add(Bits(k.Ease.X2));
+            o.Add(Bits(k.Ease.Y2));
+        }
+
+        private static Key ReadKey(List<int> d, int i)
+        {
+            var k = new Key(Float(d[i]), Float(d[i + 1]), Float(d[i + 2]), Float(d[i + 3]), Mode(d[i + 7]), Mode(d[i + 8]), d[i + 9] != 0)
+            {
+                InWeight = Float(d[i + 4]),
+                OutWeight = Float(d[i + 5]),
+                WeightedMode = (WeightedMode)(d[i + 6] & 3),
+            };
+            var ek = (EaseKind)d[i + 10];
+            k.Ease = ek == EaseKind.None ? KeyEase.None : new KeyEase(ek, Float(d[i + 11]), Float(d[i + 12]), Float(d[i + 13]), Float(d[i + 14]));
+            return k;
+        }
+
+        private static TangentMode Mode(int v) => v >= 0 && v <= (int)TangentMode.ClampedAuto ? (TangentMode)v : TangentMode.Free;
 
         [Serializable]
         private sealed class LayerSetDto
@@ -188,13 +228,13 @@ namespace Dennokoworks.DenAni.Editor.Features.Layers
             public int id;
             public string name;
             public int mode;
-            public float weight;
+            public int weightBits;
             public bool muted;
             public bool solo;
             public int humanParts;
             public bool includeNonHumanoid;
             public List<string> excludedPaths = new List<string>();
-            public float additiveReferenceTime;
+            public int additiveReferenceTimeBits;
             public List<LayerTrackDto> tracks = new List<LayerTrackDto>();
         }
 
@@ -204,7 +244,7 @@ namespace Dennokoworks.DenAni.Editor.Features.Layers
             public string channel;
             public int preWrap;
             public int postWrap;
-            public List<KeyDto> keys = new List<KeyDto>();
+            public List<int> keys = new List<int>();
         }
     }
 }

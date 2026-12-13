@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Dennokoworks.DenAni.Editor.Core.Operations;
 using Dennokoworks.DenAni.Editor.Core.Session;
 using Dennokoworks.DenAni.Model.Channels;
 using Dennokoworks.DenAni.Model.Commands;
@@ -8,7 +9,9 @@ namespace Dennokoworks.DenAni.Editor.Features.Common
 {
     /// <summary>
     /// Features のオペレーションの結果。オペレーションは「コマンドを作るだけ」で、実行は <see cref="FeatureOperations.Run"/>
-    /// か session.Execute(result.Command) で行う（Core の OperationResult は setter が internal なので、Features はこれを使う）。
+    /// か session.Execute(result.Command) で行う。
+    /// Core の <see cref="OperationResult"/> への薄いアダプター（WP5b）: <see cref="ToOperationResult"/> で同じ内容の Core の結果を作れるので、
+    /// UI の <c>PanelContext.Run</c> / <c>Report</c> にそのまま渡せる。警告と通知をキーの文字列で持つ点だけが Core と違う。
     /// </summary>
     public sealed class FeatureOperationResult
     {
@@ -42,6 +45,21 @@ namespace Dennokoworks.DenAni.Editor.Features.Common
         public static FeatureOperationResult Error(string key, params object[] args) =>
             new FeatureOperationResult { ErrorKey = key ?? "op.failed", ErrorArgs = args ?? Array.Empty<object>() };
 
+        /// <summary>
+        /// 同じ内容の Core の <see cref="OperationResult"/> を作る（警告は Warning の ValidationIssue、AffectedChannels は CommittedChannels）。
+        /// 呼ぶたびに新しいものを作る（実行済みかどうかも写す）。
+        /// </summary>
+        public OperationResult ToOperationResult()
+        {
+            var r = Success ? OperationResult.Ok(Command, AffectedChannels) : OperationResult.Error(ErrorKey, ErrorArgs);
+            foreach (var w in Warnings) r.AddWarning(w);
+            foreach (var n in Notices) r.AddNotice(n);
+            return r;
+        }
+
+        /// <summary>Core の結果へ暗黙に変換する（<see cref="ToOperationResult"/>）。</summary>
+        public static implicit operator OperationResult(FeatureOperationResult result) => result?.ToOperationResult();
+
         public override string ToString() =>
             Success ? $"FeatureOperationResult({(Command != null ? Command.LabelKey : "no change")})" : $"FeatureOperationResult(error={ErrorKey})";
     }
@@ -54,7 +72,7 @@ namespace Dennokoworks.DenAni.Editor.Features.Common
         {
             if (session == null) throw new ArgumentNullException(nameof(session));
             if (result == null || !result.Success || result.Command == null) return false;
-            result.Executed = session.Execute(result.Command, allowMerge);
+            result.Executed = OperationRunner.Run(session, result.ToOperationResult(), allowMerge);
             return result.Executed;
         }
     }
