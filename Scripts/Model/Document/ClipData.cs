@@ -51,9 +51,12 @@ namespace Dennokoworks.DenAni.Model.Document
             heightFromFeet == o.heightFromFeet && mirror == o.mirror && loopBlendOrientation == o.loopBlendOrientation &&
             loopBlendPositionY == o.loopBlendPositionY && loopBlendPositionXZ == o.loopBlendPositionXZ &&
             hasAdditiveReferencePose == o.hasAdditiveReferencePose && additiveReferencePoseTime.Equals(o.additiveReferencePoseTime) &&
-            ReferenceEquals(additiveReferencePoseClip, o.additiveReferencePoseClip) && wrapMode == o.wrapMode && legacy == o.legacy;
+            SameObject(additiveReferencePoseClip, o.additiveReferencePoseClip) && wrapMode == o.wrapMode && legacy == o.legacy;
 
         public override bool Equals(object obj) => obj is ClipSettingsData o && Equals(o);
+
+        // Unity の == を使う（JsonUtility などで復元した「破棄済み扱いの null」も null と等しくする）
+        internal static bool SameObject(UnityEngine.Object a, UnityEngine.Object b) => a == b;
         public override int GetHashCode() => unchecked(loopTime.GetHashCode() * 397 ^ stopTime.GetHashCode() * 31 ^ cycleOffset.GetHashCode());
     }
 
@@ -75,7 +78,7 @@ namespace Dennokoworks.DenAni.Model.Document
             time.Equals(o.time) && string.Equals(functionName ?? "", o.functionName ?? "", StringComparison.Ordinal) &&
             floatParameter.Equals(o.floatParameter) && intParameter == o.intParameter &&
             string.Equals(stringParameter ?? "", o.stringParameter ?? "", StringComparison.Ordinal) &&
-            ReferenceEquals(objectReferenceParameter, o.objectReferenceParameter) && messageOptions == o.messageOptions;
+            ClipSettingsData.SameObject(objectReferenceParameter, o.objectReferenceParameter) && messageOptions == o.messageOptions;
 
         public override bool Equals(object obj) => obj is AnimationEventData o && Equals(o);
         public override int GetHashCode() => unchecked(time.GetHashCode() * 397 ^ (functionName ?? "").GetHashCode());

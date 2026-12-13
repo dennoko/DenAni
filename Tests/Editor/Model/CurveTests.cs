@@ -289,14 +289,33 @@ namespace Dennokoworks.DenAni.Tests.Model
         }
 
         [Test]
-        public void Auto_MiddleIsAverageOfSlopes_EndsFlat()
+        public void Auto_MiddleIsAverageOfSlopes_EndsPointAtNeighbour()
         {
             var k = Keys(TangentMode.Auto, 0f, 0f, 1f, 1f, 3f, 2f);
             TangentRules.UpdateAllTangents(k);
             Assert.AreEqual(0.75f, k[1].InTangent, 1e-6f);
             Assert.AreEqual(0.75f, k[1].OutTangent, 1e-6f);
-            Assert.AreEqual(0f, k[0].OutTangent);
-            Assert.AreEqual(0f, k[2].InTangent);
+            // 端は隣のキーへの傾き（Unity の AnimationUtility と同じ）
+            Assert.AreEqual(1f, k[0].InTangent, 1e-6f);
+            Assert.AreEqual(1f, k[0].OutTangent, 1e-6f);
+            Assert.AreEqual(0.5f, k[2].InTangent, 1e-6f);
+            Assert.AreEqual(0.5f, k[2].OutTangent, 1e-6f);
+        }
+
+        [Test]
+        public void AutoModes_OnOneSide_UpdateBothTangents()
+        {
+            var k = Keys(TangentMode.Free, 0f, 0f, 1f, 1f, 2f, 0f);
+            var mid = k[1];
+            mid.InTangent = 0.5f;
+            mid.OutTangent = -0.5f;
+            mid.LeftTangentMode = TangentMode.Free;
+            mid.RightTangentMode = TangentMode.ClampedAuto;
+            mid.Broken = true;
+            k[1] = mid;
+            TangentRules.UpdateTangents(k, 1);
+            Assert.AreEqual(0f, k[1].InTangent, 1e-6f, "the extremum is flat on both sides");
+            Assert.AreEqual(0f, k[1].OutTangent, 1e-6f);
         }
 
         [Test]
@@ -350,7 +369,7 @@ namespace Dennokoworks.DenAni.Tests.Model
         }
 
         [Test]
-        public void MixedModes_UpdateOnlyTheirOwnSide()
+        public void MixedModes_AutoSideOverridesBothSides()
         {
             var k = new List<Key>
             {
@@ -359,7 +378,8 @@ namespace Dennokoworks.DenAni.Tests.Model
                 new Key(2f, 3f),
             };
             TangentRules.UpdateTangents(k, 1);
-            Assert.AreEqual(2f, k[1].InTangent, 1e-6f, "left Linear");
+            // Unity と同じく、片側が ClampedAuto なら左右とも ClampedAuto の値になる（Linear は先に適用されて上書きされる）
+            Assert.AreEqual(1.5f, k[1].InTangent, 1e-6f, "left Linear is overridden");
             Assert.AreEqual(1.5f, k[1].OutTangent, 1e-6f, "right ClampedAuto: central difference (3-0)/2");
 
             k[1] = k[1].WithTangentModes(TangentMode.Constant, TangentMode.Free);

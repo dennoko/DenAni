@@ -40,8 +40,9 @@ namespace Dennokoworks.DenAni.Model.Evaluation
             {
                 if (!TryWrap(preWrap, start, end, ref time)) return keys[0].Value;
             }
-            else if (time > end)
+            else if (time > end || (time == end && postWrap == WrapMode.Loop))
             {
+                // Loop は終端の時刻ちょうどで先頭に戻る（AnimationCurve.Evaluate と同じ）
                 if (!TryWrap(postWrap, start, end, ref time)) return keys[n - 1].Value;
             }
 

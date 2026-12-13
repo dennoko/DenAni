@@ -10,11 +10,11 @@ namespace Dennokoworks.DenAni.Model.Document
     /// <item>ClampedAuto: 端のキーは 0。中間のキーは、前後の値の差の符号が異なる（極値）か一方が 0 なら 0。
     ///   そうでなければ前後のキーを結ぶ傾き（時間で重み付けした中心差分）を、オーバーシュートしないように
     ///   左右の区間の傾きの 3 倍以下に制限したもの</item>
-    /// <item>Auto（旧来）: 端のキーは 0。中間のキーは左右の区間の傾きの単純平均（AnimationCurve.SmoothTangents(i, 0) と同じ）</item>
+    /// <item>Auto（旧来）: 端のキーは隣のキーへの傾き。中間のキーは左右の区間の傾きの単純平均（AnimationCurve.SmoothTangents(i, 0) と同じ）</item>
     /// <item>Free: 左右とも Free で Broken でなければ out = in</item>
     /// <item>Constant: 接線を +∞ にする</item>
     /// </list>
-    /// 片側だけが Auto 系のときは、その側の接線だけを更新する。
+    /// 片側だけが Auto 系でも、左右の両方の接線を更新する（Unity と同じ）。
     /// Unity の実装はネイティブで非公開のため、ClampedAuto / Auto の中間キーの式は公開仕様と挙動からの再構成である。
     /// Unity との一致はテスト（AnimationUtility との比較）で確かめる。
     /// </summary>
@@ -38,18 +38,19 @@ namespace Dennokoworks.DenAni.Model.Document
             if (right == TangentMode.Linear && index + 1 < n)
                 key.OutTangent = LinearTangent(keys[index], keys[index + 1]);
 
+            // Auto 系は片側だけでも左右の両方を書き換える（Unity と同じ。Unity 上の比較テストで確認）
             if (left == TangentMode.ClampedAuto || right == TangentMode.ClampedAuto)
             {
                 float t = ClampedAutoTangent(keys, index);
-                if (left == TangentMode.ClampedAuto) key.InTangent = t;
-                if (right == TangentMode.ClampedAuto) key.OutTangent = t;
+                key.InTangent = t;
+                key.OutTangent = t;
             }
 
             if (left == TangentMode.Auto || right == TangentMode.Auto)
             {
                 float t = AutoTangent(keys, index);
-                if (left == TangentMode.Auto) key.InTangent = t;
-                if (right == TangentMode.Auto) key.OutTangent = t;
+                key.InTangent = t;
+                key.OutTangent = t;
             }
 
             if (includeFree && left == TangentMode.Free && right == TangentMode.Free && !key.Broken)
@@ -109,11 +110,13 @@ namespace Dennokoworks.DenAni.Model.Document
             return slope;
         }
 
-        /// <summary>Auto（旧来）の接線。</summary>
+        /// <summary>Auto（旧来）の接線。端のキーは隣のキーへの傾き（AnimationCurve.SmoothTangents と同じ）。</summary>
         public static float AutoTangent(IList<Key> keys, int index)
         {
             int n = keys.Count;
-            if (n < 2 || index <= 0 || index >= n - 1) return 0f;
+            if (n < 2 || index < 0 || index >= n) return 0f;
+            if (index == 0) return SafeSlope(keys[1].Value - keys[0].Value, keys[1].Time - keys[0].Time);
+            if (index == n - 1) return SafeSlope(keys[n - 1].Value - keys[n - 2].Value, keys[n - 1].Time - keys[n - 2].Time);
             var prev = keys[index - 1];
             var key = keys[index];
             var next = keys[index + 1];
