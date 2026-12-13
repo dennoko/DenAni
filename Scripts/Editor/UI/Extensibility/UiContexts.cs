@@ -31,6 +31,8 @@ namespace Dennokoworks.DenAni.Editor.UI.Extensibility
         Save = 1 << 5,
         /// <summary>設定（オートキーなど）が変わった。</summary>
         Prefs = 1 << 6,
+        /// <summary>作業モード（ブロッキング / 仕上げ）が変わった（<see cref="ViewportState.WorkModeChanged"/>）。</summary>
+        WorkMode = 1 << 7,
         All = ~0,
     }
 
@@ -62,6 +64,7 @@ namespace Dennokoworks.DenAni.Editor.UI.Extensibility
                 session.Viewport.Selection.Changed += OnSelectionChanged;
                 session.Overrides.Changed += OnOverridesChanged;
                 session.History.Changed += OnHistoryChanged;
+                session.Viewport.WorkModeChanged += OnWorkModeChanged;
             }
             if (runtime != null) runtime.Saved += OnSaved;
             DenAniUserPrefs.Changed += OnPrefsChanged;
@@ -80,6 +83,14 @@ namespace Dennokoworks.DenAni.Editor.UI.Extensibility
         public bool AutoKey => DenAniUserPrefs.AutoKey;
         /// <summary>Humanoid の姿勢のサービス（Humanoid でなければ null）。</summary>
         public HumanoidPoseService Humanoid => Session != null ? HumanoidPoseService.Get(Session) : null;
+        /// <summary>作業モード（セッションが無ければ Refine）。</summary>
+        public WorkMode WorkMode => Session != null ? Session.Viewport.WorkMode : WorkMode.Refine;
+
+        /// <summary>
+        /// 作業モードに従ったドキュメントの評価器（ブロッキングならステップ評価。プレビューと同じ値になる）。
+        /// スライダーの表示値や、操作の基準ポーズはこれで評価する。セッションが無ければ null。
+        /// </summary>
+        public IChannelSampler CreateSampler() => Session?.CreateSampler();
 
         /// <summary>変化があったとき（UI スレッドで、変化の種類ごとに即時に呼ぶ）。</summary>
         public event Action<PanelChange> Changed;
@@ -151,6 +162,7 @@ namespace Dennokoworks.DenAni.Editor.UI.Extensibility
                 Session.Viewport.Selection.Changed -= OnSelectionChanged;
                 Session.Overrides.Changed -= OnOverridesChanged;
                 Session.History.Changed -= OnHistoryChanged;
+                Session.Viewport.WorkModeChanged -= OnWorkModeChanged;
             }
             if (Runtime != null) Runtime.Saved -= OnSaved;
             DenAniUserPrefs.Changed -= OnPrefsChanged;
@@ -169,6 +181,7 @@ namespace Dennokoworks.DenAni.Editor.UI.Extensibility
         private void OnSelectionChanged() => RaiseChanged(PanelChange.Selection);
         private void OnOverridesChanged(OverrideChangedEventArgs e) => RaiseChanged(PanelChange.Overrides);
         private void OnHistoryChanged() => RaiseChanged(PanelChange.History);
+        private void OnWorkModeChanged() => RaiseChanged(PanelChange.WorkMode);
         private void OnSaved(SessionSaveResult r) => RaiseChanged(PanelChange.Save);
         private void OnPrefsChanged(string key) => RaiseChanged(PanelChange.Prefs);
     }
@@ -199,6 +212,11 @@ namespace Dennokoworks.DenAni.Editor.UI.Extensibility
         public Animator Animator => Session.Avatar != null ? Session.Avatar.Animator : null;
         /// <summary>Humanoid の姿勢のサービス（Humanoid でなければ null）。</summary>
         public HumanoidPoseService Humanoid => HumanoidPoseService.Get(Session);
+        /// <summary>作業モード。</summary>
+        public WorkMode WorkMode => Session.Viewport.WorkMode;
+
+        /// <summary>作業モードに従ったドキュメントの評価器（ブロッキングならステップ評価。プレビューと同じ値になる）。</summary>
+        public IChannelSampler CreateSampler() => Session.CreateSampler();
 
         /// <summary>コマンドを実行する。</summary>
         public bool Execute(IDocumentCommand command) => command != null && Session.Execute(command);

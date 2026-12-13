@@ -26,6 +26,42 @@ namespace Dennokoworks.DenAni.Editor.UI.Extensibility
             return list;
         }
 
+        /// <summary>パネルのグループ（<see cref="IPanelCategory"/> を実装していなければ <see cref="PanelCategory.Refine"/>）。</summary>
+        public static PanelCategory GetCategory(IPanelProvider panel)
+        {
+            if (!(panel is IPanelCategory c)) return PanelCategory.Refine;
+            try
+            {
+                var category = c.Category;
+                return Enum.IsDefined(typeof(PanelCategory), category) ? category : PanelCategory.Refine;
+            }
+            catch (Exception e)
+            {
+                UnityEngine.Debug.LogException(e);
+                return PanelCategory.Refine;
+            }
+        }
+
+        /// <summary>グループのパネル（Order、Id の順）。session を渡すと IsAvailable のものだけ。</summary>
+        public static List<IPanelProvider> GetPanels(PanelCategory category, EditSession session = null, bool filterAvailable = false)
+        {
+            var list = GetPanels(session, filterAvailable);
+            list.RemoveAll(p => GetCategory(p) != category);
+            return list;
+        }
+
+        /// <summary>ほかのパネルのタブに並べるときのホストの ID（<see cref="IEmbeddedPanel"/> を実装していなければ null）。</summary>
+        public static string GetHostPanelId(IPanelProvider panel)
+        {
+            if (!(panel is IEmbeddedPanel e)) return null;
+            try { return string.IsNullOrEmpty(e.HostPanelId) ? null : e.HostPanelId; }
+            catch (Exception ex)
+            {
+                UnityEngine.Debug.LogException(ex);
+                return null;
+            }
+        }
+
         /// <summary>ID のパネル（無ければ null）。</summary>
         public static IPanelProvider FindPanel(string id)
         {

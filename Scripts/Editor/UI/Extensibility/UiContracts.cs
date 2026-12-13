@@ -14,13 +14,50 @@ namespace Dennokoworks.DenAni.Editor.UI.Extensibility
         Bottom = 1,
     }
 
-    /// <summary>ツールバーの区画。</summary>
+    /// <summary>
+    /// ツールバーの区画。拡張の項目は、どちらの区画も右寄せの領域の「保存」の前（⋮ メニューの左側）に、Left → Right の順で並ぶ
+    /// （UI_UX_PLAN.md §4.7。左側は標準の状態とコマンドに使う）。
+    /// </summary>
     public enum ToolbarSection
     {
-        /// <summary>保存などの標準のボタンの後ろ。</summary>
+        /// <summary>拡張の項目の前半（オニオンスキンなどの表示のトグル）。</summary>
         Left = 0,
-        /// <summary>右寄せの区画（状態表示の前）。</summary>
+        /// <summary>拡張の項目の後半。</summary>
         Right = 1,
+    }
+
+    /// <summary>
+    /// 右パネルのグループ（UI_UX_PLAN.md §4.7、§8）。上段のセグメントでグループを選び、下段にそのグループのタブを出す。
+    /// </summary>
+    public enum PanelCategory
+    {
+        /// <summary>作る（ポーズ、IK、表情）。</summary>
+        Create = 0,
+        /// <summary>整える（削減、レイヤー、オニオンスキン、Foot IK、全身 IK）。<see cref="IPanelCategory"/> を実装していないパネルはこれ。</summary>
+        Refine = 1,
+        /// <summary>仕上げ（検査、書き出し、再生確認）。</summary>
+        Output = 2,
+        /// <summary>その他（履歴、バックアップ）。タブには出さず、ツールバーの ⋮ メニューから開く。</summary>
+        Utility = 3,
+    }
+
+    /// <summary>
+    /// パネルのグループ（任意で実装する。<see cref="IPanelProvider"/> と一緒に実装する）。
+    /// 実装していないパネルは <see cref="PanelCategory.Refine"/> として扱う（既存の拡張を壊さないため）。
+    /// </summary>
+    public interface IPanelCategory
+    {
+        PanelCategory Category { get; }
+    }
+
+    /// <summary>
+    /// ほかのパネルのタブの中に並べるパネル（任意で実装する）。HostPanelId のパネルが同じグループで使えるときは、
+    /// そのタブの中で、ホストの下に見出し付きで縦に並べる（例: VRC チェックを「検査」タブの中に出す）。
+    /// ホストが使えないときは、自分のタブとして出す。
+    /// </summary>
+    public interface IEmbeddedPanel
+    {
+        string HostPanelId { get; }
     }
 
     /// <summary>
