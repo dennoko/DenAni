@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Dennokoworks.DenAni.Editor.Core.ClipIO;
+using Dennokoworks.DenAni.Model.Channels;
 using Dennokoworks.DenAni.Model.Compilation;
 using UnityEditor;
 using UnityEngine;
@@ -18,6 +19,11 @@ namespace Dennokoworks.DenAni.Editor.Core.Preview
         private CompiledClip m_Last;
         private bool m_Disposed;
         private readonly HashSet<EditorCurveBinding> m_Fills = new HashSet<EditorCurveBinding>();
+        private bool m_Step;
+        private bool m_ForceWrite;
+        // ステップ化したカーブのキャッシュ（チャンネル → 元のカーブとステップ化したカーブ）
+        private Dictionary<ChannelId, (CompiledCurve source, CompiledCurve stepped)> m_StepCache =
+            new Dictionary<ChannelId, (CompiledCurve source, CompiledCurve stepped)>();
 
         // 成分ごとにカーブを持つ Transform のプロパティ（1 成分だけにカーブがあっても、Animator は全成分を書く）
         private static readonly (string prefix, string[] axes)[] s_TransformGroups =
@@ -43,8 +49,23 @@ namespace Dennokoworks.DenAni.Editor.Core.Preview
             }
         }
 
-        /// <summary>最後に反映した CompiledClip。</summary>
+        /// <summary>最後に反映した CompiledClip（ステップ表示のときは階段にしたもの）。</summary>
         public CompiledClip Last => m_Last;
+
+        /// <summary>
+        /// ステップ表示（ブロッキング。UI_UX_PLAN.md §4.5）。true ならカーブを階段（Constant）にしてプレビュー用クリップに書く。
+        /// 保存するカーブは変えない。切り替えると、次の <see cref="Apply"/> で全カーブを書き直す。
+        /// </summary>
+        public bool StepInterpolation
+        {
+            get => m_Step;
+            set
+            {
+                if (m_Step == value) return;
+                m_Step = value;
+                m_ForceWrite = true;
+            }
+        }
 
         /// <summary>
         /// compiled を反映する。内容が変わったら true（クリップのプレイアブルを作り直す必要がある）。
@@ -56,13 +77,16 @@ namespace Dennokoworks.DenAni.Editor.Core.Preview
         {
             if (compiled == null) throw new ArgumentNullException(nameof(compiled));
             var clip = Clip;
-            if (m_Last != null && !compiled.IsFullRebuild && compiled.ChangedChannels.Count == 0 &&
+            if (m_Last != null && !m_ForceWrite && !compiled.IsFullRebuild && compiled.ChangedChannels.Count == 0 &&
                 m_Last.LengthFrames == compiled.LengthFrames && m_Last.Settings.Equals(compiled.Settings) &&
                 m_Last.FrameRate.Equals(compiled.FrameRate))
             {
-                m_Last = compiled;
+                m_Last = m_Step ? ToStepped(compiled) : compiled;
                 return false;
             }
+            m_ForceWrite = false;
+            if (m_Step) compiled = ToStepped(compiled);
+            else m_StepCache.Clear();
 
             if (m_Last == null || compiled.IsFullRebuild)
             {
@@ -78,6 +102,24 @@ namespace Dennokoworks.DenAni.Editor.Core.Preview
             m_Last = compiled;
             UpdateFills(clip, compiled, originalValue);
             return true;
+        }
+
+        private CompiledClip ToStepped(CompiledClip compiled)
+        {
+            var next = new Dictionary<ChannelId, (CompiledCurve source, CompiledCurve stepped)>(compiled.Count);
+            var result = compiled.WithStepInterpolation(c =>
+            {
+                if (m_StepCache.TryGetValue(c.Channel, out var e) && ReferenceEquals(e.source, c))
+                {
+                    next[c.Channel] = e;
+                    return e.stepped;
+                }
+                var stepped = c.ToStepped();
+                next[c.Channel] = (c, stepped);
+                return stepped;
+            });
+            m_StepCache = next;
+            return result;
         }
 
         /// <summary>カーブの無い成分を埋めたバインディング（テスト用）。</summary>
@@ -125,6 +167,7 @@ namespace Dennokoworks.DenAni.Editor.Core.Preview
         {
             m_Last = null;
             m_Fills.Clear();
+            m_StepCache.Clear();
         }
 
         public void Dispose()

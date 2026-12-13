@@ -60,6 +60,12 @@ namespace Dennokoworks.DenAni.Editor.Core.Preview
         /// <summary>プレビュー用クリップ（無ければ null）。</summary>
         public AnimationClip PreviewClip => m_ClipBuilder?.Clip;
 
+        /// <summary>
+        /// ステップ表示（ブロッキング。UI_UX_PLAN.md §4.5）。true ならプレビュー用クリップのカーブを階段にする（保存するカーブは変えない）。
+        /// 切り替えは、次に compiled を渡した <see cref="Sample"/> で反映する。
+        /// </summary>
+        public bool StepInterpolation { get; set; }
+
         /// <summary>AnimationMode を始める（ほかのツールの AnimationMode が動いていても自分のドライバで始める）。</summary>
         public void StartAnimationMode()
         {
@@ -97,6 +103,7 @@ namespace Dennokoworks.DenAni.Editor.Core.Preview
 
             if (compiled != null)
             {
+                m_ClipBuilder.StepInterpolation = StepInterpolation;
                 CaptureOriginals(compiled);
                 if (m_ClipBuilder.Apply(compiled, GetOriginal))
                 {
