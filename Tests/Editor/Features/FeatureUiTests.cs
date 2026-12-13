@@ -68,7 +68,8 @@ namespace Dennokoworks.DenAni.Tests.Features
         {
             Assert.IsInstanceOf<FbikTool>(UiRegistry.FindSceneTool(FbikTool.ToolId));
             var tools = UiRegistry.GetSceneTools().Select(t => t.Id).ToList();
-            Assert.Greater(tools.IndexOf(FbikTool.ToolId), tools.IndexOf("denani.tool.ik"), "after the standard IK tool");
+            // R2a: 標準のツールはポーズツール 1 つ（選択・FK・IK を統合）。全身 IK は詳細のツールとしてその後ろに残る
+            Assert.Greater(tools.IndexOf(FbikTool.ToolId), tools.IndexOf(Dennokoworks.DenAni.Editor.UI.Scene.PoseTool.ToolId), "after the standard pose tool");
         }
 
         [Test]

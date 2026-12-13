@@ -42,8 +42,9 @@ namespace Dennokoworks.DenAni.Tests.UI
             var ids = UiRegistry.GetPanels().Select(p => p.Id).ToList();
             var expected = new[]
             {
-                PosePanel.PanelId, IkPanel.PanelId, BlendShapePanel.PanelId, ExportPanel.PanelId,
-                ValidationPanel.PanelId, HistoryPanel.PanelId, BackupPanel.PanelId,
+                // R2b: 書き出しは検査の後（「仕上げ」のグループの中の順）
+                PosePanel.PanelId, IkPanel.PanelId, BlendShapePanel.PanelId, ValidationPanel.PanelId,
+                ExportPanel.PanelId, HistoryPanel.PanelId, BackupPanel.PanelId,
             };
             CollectionAssert.IsSubsetOf(expected, ids);
             var order = expected.Select(id => ids.IndexOf(id)).ToList();
@@ -54,9 +55,13 @@ namespace Dennokoworks.DenAni.Tests.UI
         [Test]
         public void SceneToolsAndOverlays_AreRegistered()
         {
+            // R2a: 標準のツールはポーズツール 1 つ（旧 選択 / FK / IK は内部部品で、一覧には出ない）
             var tools = UiRegistry.GetSceneTools().Select(t => t.Id).ToList();
-            CollectionAssert.IsSubsetOf(new[] { SelectTool.ToolId, FkTool.ToolId, IkTool.ToolId }, tools);
-            Assert.IsInstanceOf<FkTool>(UiRegistry.FindSceneTool(FkTool.ToolId));
+            Assert.Contains(PoseTool.ToolId, tools);
+            Assert.IsInstanceOf<PoseTool>(UiRegistry.FindSceneTool(PoseTool.ToolId));
+            CollectionAssert.DoesNotContain(tools, SelectTool.ToolId);
+            CollectionAssert.DoesNotContain(tools, FkTool.ToolId);
+            CollectionAssert.DoesNotContain(tools, "denani.tool.ik");
             Assert.IsTrue(UiRegistry.GetSceneOverlays().Any(o => o is BoneDisplayOverlay));
         }
 
@@ -198,8 +203,10 @@ namespace Dennokoworks.DenAni.Tests.UI
             var context = new PanelContext(m_Session);
             foreach (var p in UiRegistry.GetPanels().Where(p => p.Id.StartsWith("denani.")))
                 Assert.IsNotNull(p.Create(context), p.Id);
+            m_Session.Viewport.SetWorkMode(WorkMode.Blocking); // R2b: ブロッキングはグループを畳む
             var timeline = new TimelineView(context, new TimelineScale());
-            Assert.AreEqual(2, timeline.Items.Count, "Prop and Hips groups");
+            Assert.AreEqual(3, timeline.Items.Count, "the summary row, Prop and Hips groups");
+            Assert.AreEqual(TrackRowKind.Summary, timeline.Items[0].Kind);
             Assert.IsNotNull(new CurveView(context, new TimelineScale()));
             Assert.IsNotNull(new TransportBar(context));
             context.Dispose();
