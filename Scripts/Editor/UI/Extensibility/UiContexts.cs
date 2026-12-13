@@ -108,8 +108,9 @@ namespace Dennokoworks.DenAni.Editor.UI.Extensibility
         public void Report(OperationResult result)
         {
             if (result == null) return;
-            if (!string.IsNullOrEmpty(result.ErrorKey)) Notify(L10n.Get(result.ErrorKey));
+            if (!string.IsNullOrEmpty(result.ErrorKey)) Notify(result.ErrorMessage);
             else if (result.Warnings != null && result.Warnings.Count > 0) Notify(result.Warnings[0].Message);
+            else if (result.Notices.Count > 0) Notify(L10n.Get(result.Notices[0]));
         }
 
         /// <summary>ユーザーに短く通知する。</summary>
