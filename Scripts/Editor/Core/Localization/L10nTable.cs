@@ -158,6 +158,11 @@ namespace Dennokoworks.DenAni.Editor.Core.Localization
             ["op.invalidRange"] = ("フレームの範囲が正しくありません", "Invalid frame range."),
             ["op.ikNotConverged"] = ("{0} フレームで誤差が許容値を超えました（最大 {1:F2} mm）", "The error exceeded the tolerance on {0} frames (max {1:F2} mm)."),
             ["backup.restoreFailed"] = ("バックアップを復元できませんでした", "Failed to restore the backup."),
+
+            // ---- WP5b ----
+            ["op.failed"] = ("操作に失敗しました", "The operation failed."),
+            ["dialog.closeWarning.title"] = ("セッションを閉じる", "Close Session"),
+            ["dialog.closeWarning.message"] = ("{0}\n\n続けますか？", "{0}\n\nDo you want to continue?"),
         };
     }
 }

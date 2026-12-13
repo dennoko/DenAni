@@ -171,7 +171,7 @@ namespace Dennokoworks.DenAni.Editor.Core.Session
                     if (rt != null) existing.History.MarkSaved();
                     closed = rt == null || rt.Lifecycle.Close(CloseReason.SwitchTarget);
                 }
-                else closed = rt.Lifecycle.Close(CloseReason.SwitchTarget);
+                else closed = SessionCloseGuards.Confirm(existing, CloseReason.SwitchTarget, rt.Prompt) && rt.Lifecycle.Close(CloseReason.SwitchTarget);
                 if (!closed) return Fail(result, "start.switchCancelled");
                 SessionHost.Instance?.Clear();
             }
@@ -245,11 +245,15 @@ namespace Dennokoworks.DenAni.Editor.Core.Session
             return result;
         }
 
-        /// <summary>現在のセッションを閉じる。キャンセルされたら false。</summary>
+        /// <summary>
+        /// 現在のセッションを閉じる。キャンセルされたら false。
+        /// 確認を出す理由（User / SwitchTarget）では、先に <see cref="ISessionCloseGuard"/> の警告を確認する（WP5b）。
+        /// </summary>
         public static bool Close(CloseReason reason = CloseReason.User)
         {
             var rt = CurrentRuntime;
             if (rt == null) return true;
+            if (!rt.Lifecycle.IsClosed && !SessionCloseGuards.Confirm(Current, reason, rt.Prompt)) return false;
             return rt.Lifecycle.Close(reason);
         }
 

@@ -140,7 +140,12 @@ namespace Dennokoworks.DenAni.Editor.Core.Operations
             if (m_Finished) throw new InvalidOperationException("The drag has already finished.");
             BuildRequest(targetPosition, targetRotation ?? StartRotation);
             m_Baker.Bake(m_BasePose, m_Request, m_Solver, m_BaseWorkspace, m_Result);
-            m_Overrides.SetInteraction(m_Result.Values);
+            // 前回の結果に含まれ今回は含まれないチャンネルを残さない（通知は 1 回にまとめる）
+            using (m_Overrides.BeginBatch())
+            {
+                m_Overrides.ClearInteraction();
+                m_Overrides.SetInteraction(m_Result.Values);
+            }
             LastResult = m_Result;
             return m_Result;
         }
