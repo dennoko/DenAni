@@ -66,8 +66,8 @@ namespace Dennokoworks.DenAni.IK.Bake
         public float RotationToleranceDegrees { get; set; } = 0.5f;
 
         /// <summary>
-        /// 補正の最大パス数（既定 8）。誤差が前のパスより 10% 以上小さくならなければ、そこで打ち切る。
-        /// 結果は、測った誤差が最も小さかったパスの姿勢になる。
+        /// 補正の最大パス数（既定 8）。許容値に収まったら打ち切る。誤差は単調に減るとは限らないので途中では打ち切らず、
+        /// 結果は、測った誤差が最も小さかったパスの姿勢にする。
         /// </summary>
         public int MaxPasses { get; set; } = 8;
 
@@ -137,7 +137,6 @@ namespace Dennokoworks.DenAni.IK.Bake
 
                 MeasureAndCorrect(request, m_Work, out float posError, out float rotError, pass < passes - 1);
                 bool improved = pass == 0 || Score(posError, rotError) < Score(bestPos, bestRot);
-                bool improvedEnough = pass == 0 || Score(posError, rotError) < 0.9f * Score(bestPos, bestRot);
                 if (improved)
                 {
                     bestPos = posError;
@@ -146,7 +145,6 @@ namespace Dennokoworks.DenAni.IK.Bake
                     m_Best.CopyFrom(result.Pose);
                 }
                 if (posError <= Tolerance && rotError <= RotationToleranceDegrees) break;
-                if (!improvedEnough) break;
             }
 
             // 最も誤差の小さかったパスの姿勢を結果にする（最後のパスで悪化した場合）
