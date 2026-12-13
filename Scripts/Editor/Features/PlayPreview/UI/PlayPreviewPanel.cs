@@ -14,7 +14,7 @@ namespace Dennokoworks.DenAni.Editor.Features.PlayPreview.UI
     /// 状態は <see cref="PlayPreviewService"/>（ドメインリロードを越える）から 0.2 秒ごとに読む。
     /// </summary>
     [DenAniExtension(PanelId, Order = 150)]
-    public sealed class PlayPreviewPanel : IPanelProvider
+    public sealed class PlayPreviewPanel : IPanelProvider, IPanelCategory
     {
         public const string PanelId = "denani.panel.playPreview";
 
@@ -22,6 +22,8 @@ namespace Dennokoworks.DenAni.Editor.Features.PlayPreview.UI
         public static readonly PlayPreviewSettings Settings = new PlayPreviewSettings();
 
         public string Id => PanelId;
+        /// <summary>右パネルのグループ（UI_UX_PLAN.md §4.7）。</summary>
+        public PanelCategory Category => PanelCategory.Output;
         public string TitleKey => "features.panel.playPreview";
         public PanelPlacement Placement => PanelPlacement.Right;
         public int Order => 150;

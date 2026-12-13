@@ -63,7 +63,7 @@ namespace Dennokoworks.DenAni.Editor.Features.Layers
             if (session == null) throw new ArgumentNullException(nameof(session));
             float time = session.Viewport.Time.GetCurrentTime(session.Document.FrameRate);
             var compiled = session.Compiler.Compile(CompileMode.Preview);
-            return PoseSampling.WithOverrides(PoseSampling.Sample(compiled, time), session.Overrides);
+            return PoseSampling.WithOverrides(PoseSampling.Sample(compiled, time, null, session.Viewport.IsStepEvaluation), session.Overrides);
         }
 
         /// <summary>セッションの別のフレームのポーズ（プレビューのコンパイル結果。上書きは含まない）。</summary>

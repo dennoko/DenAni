@@ -17,7 +17,7 @@ namespace Dennokoworks.DenAni.Editor.Features.Reduction.UI
     /// 保護範囲（タグ denani.protected のマーカー）の一覧・追加・削除。
     /// </summary>
     [DenAniExtension(PanelId, Order = 120)]
-    public sealed class ReductionPanel : IPanelProvider
+    public sealed class ReductionPanel : IPanelProvider, IPanelCategory
     {
         public const string PanelId = "denani.panel.reduction";
         /// <summary>プレビューで表示するトラックの最大数。</summary>
@@ -29,6 +29,8 @@ namespace Dennokoworks.DenAni.Editor.Features.Reduction.UI
         public static bool SelectedOnly;
 
         public string Id => PanelId;
+        /// <summary>右パネルのグループ（UI_UX_PLAN.md §4.7）。</summary>
+        public PanelCategory Category => PanelCategory.Refine;
         public string TitleKey => "features.panel.reduction";
         public PanelPlacement Placement => PanelPlacement.Right;
         public int Order => 120;

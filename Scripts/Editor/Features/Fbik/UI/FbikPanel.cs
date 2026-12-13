@@ -19,11 +19,13 @@ namespace Dennokoworks.DenAni.Editor.Features.Fbik.UI
     /// 設定はドキュメントの拡張で、変更は 1 件ずつ履歴に残る（ジャーナルにも保存される）。
     /// </summary>
     [DenAniExtension(PanelId, Order = 140)]
-    public sealed class FbikPanel : IPanelProvider
+    public sealed class FbikPanel : IPanelProvider, IPanelCategory
     {
         public const string PanelId = "denani.panel.fbik";
 
         public string Id => PanelId;
+        /// <summary>右パネルのグループ（UI_UX_PLAN.md §4.7）。</summary>
+        public PanelCategory Category => PanelCategory.Refine;
         public string TitleKey => "features.panel.fbik";
         public PanelPlacement Placement => PanelPlacement.Right;
         public int Order => 140;

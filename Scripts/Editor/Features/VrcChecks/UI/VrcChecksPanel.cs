@@ -20,11 +20,15 @@ namespace Dennokoworks.DenAni.Editor.Features.VrcChecks.UI
     /// VRC SDK が無いプロジェクトでは検査器が無いので、パネルは出ない（<see cref="IsAvailable"/>）。
     /// </summary>
     [DenAniExtension(PanelId, Order = 160)]
-    public sealed class VrcChecksPanel : IPanelProvider
+    public sealed class VrcChecksPanel : IPanelProvider, IPanelCategory, IEmbeddedPanel
     {
         public const string PanelId = "denani.panel.vrcChecks";
 
         public string Id => PanelId;
+        /// <summary>右パネルのグループ（UI_UX_PLAN.md §4.7）。</summary>
+        public PanelCategory Category => PanelCategory.Output;
+        /// <summary>「検査」タブ（検証のパネル）の中に並べる。</summary>
+        public string HostPanelId => "denani.panel.validation";
         public string TitleKey => "features.panel.vrcChecks";
         public PanelPlacement Placement => PanelPlacement.Right;
         public int Order => 160;

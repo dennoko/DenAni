@@ -123,6 +123,7 @@ namespace Dennokoworks.DenAni.Editor.Features.Fbik.UI
 
         public void OnDeactivate()
         {
+            SceneDragState.End(this);
             var c = FbikToolState.Current;
             if (c != null && c.IsDragging) c.CancelDrag(m_Overrides);
             m_Overrides = null;
@@ -140,6 +141,7 @@ namespace Dennokoworks.DenAni.Editor.Features.Fbik.UI
 
             if (controller.IsDragging && e.type == EventType.KeyDown && e.keyCode == KeyCode.Escape)
             {
+                SceneDragState.End(this);
                 controller.CancelDrag(session.Overrides);
                 GUIUtility.hotControl = 0;
                 context.RequestSample();
@@ -172,13 +174,23 @@ namespace Dennokoworks.DenAni.Editor.Features.Fbik.UI
             var newPos = Handles.PositionHandle(handlePos, Quaternion.identity);
             if (EditorGUI.EndChangeCheck())
             {
-                if (!controller.IsDragging) controller.BeginDrag(FbikController.SampleSessionPose(session), FbikToolState.Selected);
+                if (!controller.IsDragging)
+                {
+                    controller.BeginDrag(FbikController.SampleSessionPose(session), FbikToolState.Selected);
+                    var overrides = session.Overrides;
+                    SceneDragState.Begin(this, () =>
+                    {
+                        controller.CancelDrag(overrides);
+                        context.RequestSample();
+                    });
+                }
                 m_DragPosition = newPos;
                 controller.UpdateDrag(context.WorldToWorkspace(newPos), null, session.Overrides);
                 context.RequestSample();
             }
             if (controller.IsDragging && GUIUtility.hotControl == 0)
             {
+                SceneDragState.End(this);
                 controller.EndDrag(session, context.WorldToWorkspace(m_DragPosition), null, context.AutoKey);
                 m_Positions[sel] = m_DragPosition;
                 context.RequestSample();

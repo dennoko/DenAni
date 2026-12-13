@@ -22,11 +22,13 @@ namespace Dennokoworks.DenAni.Editor.Features.Layers.UI
     /// 一覧は上の段（後から合成される段）を先に表示する。
     /// </summary>
     [DenAniExtension(PanelId, Order = 100)]
-    public sealed class LayerPanel : IPanelProvider
+    public sealed class LayerPanel : IPanelProvider, IPanelCategory
     {
         public const string PanelId = "denani.panel.layers";
 
         public string Id => PanelId;
+        /// <summary>右パネルのグループ（UI_UX_PLAN.md §4.7）。</summary>
+        public PanelCategory Category => PanelCategory.Refine;
         public string TitleKey => "features.panel.layers";
         public PanelPlacement Placement => PanelPlacement.Right;
         public int Order => 100;

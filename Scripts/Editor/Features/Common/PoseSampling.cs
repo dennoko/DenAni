@@ -13,20 +13,23 @@ namespace Dennokoworks.DenAni.Editor.Features.Common
     /// <summary>コンパイル結果やドキュメントから、ある時刻の値（姿勢）を取り出す補助。</summary>
     public static class PoseSampling
     {
-        /// <summary>コンパイル結果の時刻 time の値。channels を省略すると全チャンネル（Passthrough を除く）。</summary>
-        public static ChannelValues Sample(CompiledClip clip, float time, IEnumerable<ChannelId> channels = null)
+        /// <summary>
+        /// コンパイル結果の時刻 time の値。channels を省略すると全チャンネル（Passthrough を除く）。
+        /// step が true ならステップ評価（ブロッキングの作業モード。セッションの値は <c>session.Viewport.IsStepEvaluation</c>）。
+        /// </summary>
+        public static ChannelValues Sample(CompiledClip clip, float time, IEnumerable<ChannelId> channels = null, bool step = false)
         {
             var result = new ChannelValues();
             if (clip == null) return result;
             if (channels == null)
             {
                 foreach (var kv in clip.Curves)
-                    if (!kv.Value.IsPassthrough && kv.Value.Count > 0) result.Set(kv.Key, kv.Value.Evaluate(time));
+                    if (!kv.Value.IsPassthrough && kv.Value.Count > 0) result.Set(kv.Key, step ? kv.Value.EvaluateStep(time) : kv.Value.Evaluate(time));
             }
             else
             {
                 foreach (var ch in channels)
-                    if (clip.TryGetCurve(ch, out var c) && !c.IsPassthrough && c.Count > 0) result.Set(ch, c.Evaluate(time));
+                    if (clip.TryGetCurve(ch, out var c) && !c.IsPassthrough && c.Count > 0) result.Set(ch, step ? c.EvaluateStep(time) : c.Evaluate(time));
             }
             return result;
         }

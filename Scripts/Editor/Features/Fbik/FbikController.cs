@@ -242,7 +242,7 @@ namespace Dennokoworks.DenAni.Editor.Features.Fbik
             if (session == null) throw new ArgumentNullException(nameof(session));
             var compiled = session.Compiler.Compile(CompileMode.Preview);
             float time = session.Viewport.Time.GetCurrentTime(session.Document.FrameRate);
-            return PoseSampling.WithOverrides(PoseSampling.Sample(compiled, time), session.Overrides);
+            return PoseSampling.WithOverrides(PoseSampling.Sample(compiled, time, null, session.Viewport.IsStepEvaluation), session.Overrides);
         }
 
         /// <summary>

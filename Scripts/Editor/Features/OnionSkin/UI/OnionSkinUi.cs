@@ -157,7 +157,12 @@ namespace Dennokoworks.DenAni.Editor.Features.OnionSkin.UI
 
         public VisualElement Create(PanelContext context)
         {
-            var toggle = new ToolbarToggle { text = L10n.Get("features.onionSkin.toggle"), value = OnionSkinState.Enabled };
+            var toggle = new ToolbarToggle
+            {
+                text = L10n.Get("features.onionSkin.toggle"),
+                value = OnionSkinState.Enabled,
+                tooltip = Dennokoworks.DenAni.Editor.UI.UiText.Get("features.onionSkin.toggle.tooltip"),
+            };
             toggle.RegisterValueChangedCallback(e => OnionSkinState.Enabled = e.newValue);
             Action sync = () => toggle.SetValueWithoutNotify(OnionSkinState.Enabled);
             OnionSkinState.Changed += sync;
@@ -168,10 +173,12 @@ namespace Dennokoworks.DenAni.Editor.Features.OnionSkin.UI
 
     /// <summary>オニオンスキンの設定のパネル。</summary>
     [DenAniExtension(PanelId, Order = 130)]
-    public sealed class OnionSkinPanel : IPanelProvider
+    public sealed class OnionSkinPanel : IPanelProvider, IPanelCategory
     {
         public const string PanelId = "denani.panel.onionSkin";
         public string Id => PanelId;
+        /// <summary>右パネルのグループ（UI_UX_PLAN.md §4.7）。</summary>
+        public PanelCategory Category => PanelCategory.Refine;
         public string TitleKey => "features.panel.onionSkin";
         public PanelPlacement Placement => PanelPlacement.Right;
         public int Order => 130;

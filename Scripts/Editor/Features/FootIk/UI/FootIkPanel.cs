@@ -14,7 +14,7 @@ namespace Dennokoworks.DenAni.Editor.Features.FootIk.UI
     /// 手動のときの「今すぐ再生成」と「古くなっている」表示。設定はドキュメントの拡張（<see cref="FootIkSettingsExtension"/>）。
     /// </summary>
     [DenAniExtension(PanelId, Order = 110)]
-    public sealed class FootIkPanel : IPanelProvider
+    public sealed class FootIkPanel : IPanelProvider, IPanelCategory
     {
         public const string PanelId = "denani.panel.footIk";
 
@@ -22,6 +22,8 @@ namespace Dennokoworks.DenAni.Editor.Features.FootIk.UI
         private static EditSession s_TrackerSession;
 
         public string Id => PanelId;
+        /// <summary>右パネルのグループ（UI_UX_PLAN.md §4.7）。</summary>
+        public PanelCategory Category => PanelCategory.Refine;
         public string TitleKey => "features.panel.footIk";
         public PanelPlacement Placement => PanelPlacement.Right;
         public int Order => 110;
