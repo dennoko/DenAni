@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using Dennokoworks.DenAni.Editor.Core.Extensibility;
@@ -23,7 +23,7 @@ namespace Dennokoworks.DenAni.Editor.UI.Window
     /// <list type="bullet">
     /// <item>ツールバー: [クリップ名] ●保存の状態 │ [ブロッキング | 仕上げ] [オートキー] │ ↶ ↷ │（右寄せ）[拡張の項目] [保存] [▼] [⋮]</item>
     /// <item>左: タイムライン、カーブビュー（折りたためる。作業モードに連動）、トランスポート</item>
-    /// <item>右: 上段にグループ（作る / 整える / 仕上げ）、下段にそのグループのタブ。履歴とバックアップは ⋮ から開く</item>
+    /// <item>右: 上段にグループ（作る / 整える / 出力）、下段にそのグループのタブ。履歴とバックアップは ⋮ から開く</item>
     /// <item>ステータスバー: 通知（しばらく優先）か、状態に応じた次の操作のヒント（<see cref="StatusHints"/>）</item>
     /// </list>
     /// UI は UI Toolkit を C# で組み立てる（UXML のカスタムコントロールは使わない）。
@@ -58,6 +58,7 @@ namespace Dennokoworks.DenAni.Editor.UI.Window
         private ToolbarButton m_Redo;
         private ToolbarToggle m_ModeBlocking;
         private ToolbarToggle m_ModeRefine;
+        private ToolbarToggle m_StepToggle;
         private ToolbarToggle m_AutoKey;
         private VisualElement m_TimelineHost;
         private TwoPaneSplitView m_LeftSplit;
@@ -71,6 +72,8 @@ namespace Dennokoworks.DenAni.Editor.UI.Window
         private string m_LastMessage;
         private double m_LastMessageTime = double.NegativeInfinity;
         private bool m_CurveOpen = true;
+        [NonSerialized] private EditSession m_ShownAtDisable;
+        private static bool s_Quitting;
 
         [MenuItem("Tools/DenAni/Animation Editor")]
         public static DenAniWindow Open()
@@ -112,6 +115,7 @@ namespace Dennokoworks.DenAni.Editor.UI.Window
 
         private void OnEnable()
         {
+            m_ShownAtDisable = null;
             titleContent = new GUIContent(UiText.Get("ui.window.title"));
             SessionHost.CurrentChanged += OnSessionChanged;
             L10n.Changed += OnLanguageChanged;
@@ -119,9 +123,52 @@ namespace Dennokoworks.DenAni.Editor.UI.Window
 
         private void OnDisable()
         {
+            // OnDestroy の前に OnDisable が UI を片付けるので、出していたセッションを覚えておく
+            m_ShownAtDisable = m_BuiltFor;
             SessionHost.CurrentChanged -= OnSessionChanged;
             L10n.Changed -= OnLanguageChanged;
             DisposeContexts();
+        }
+
+        /// <summary>
+        /// タブを閉じた（ウィンドウが破棄された）ときは、出していたセッションを終了する。
+        /// ドメインリロードでは OnDisable だけが呼ばれ、OnDestroy は呼ばれないので、セッションは続く。
+        /// </summary>
+        private void OnDestroy()
+        {
+            var shown = m_ShownAtDisable;
+            m_ShownAtDisable = null;
+            if (s_Quitting) return; // エディタの終了は LifecycleEventHub が EditorQuit で閉じる
+            EndSessionForClosedWindow(shown, () => EditorApplication.delayCall += ReopenIfSessionOpen);
+        }
+
+        [InitializeOnLoadMethod]
+        private static void HookQuitting()
+        {
+            EditorApplication.quitting -= OnEditorQuitting;
+            EditorApplication.quitting += OnEditorQuitting;
+        }
+
+        private static void OnEditorQuitting() => s_Quitting = true;
+
+        private static void ReopenIfSessionOpen()
+        {
+            if (SessionService.Current != null && !HasOpenInstances<DenAniWindow>()) Open();
+        }
+
+        /// <summary>
+        /// ウィンドウを閉じたときの処理。shown が今のセッションなら、ユーザーが閉じたものとして終了する
+        /// （未保存なら保存 / 破棄 / キャンセルを確認する）。キャンセルされたら reopen を呼んで
+        /// ウィンドウを開き直し、セッションに戻れるようにする。
+        /// テストなどで今のセッション以外を出していたウィンドウでは何もしない。
+        /// </summary>
+        /// <returns>セッションを終了したら true。</returns>
+        public static bool EndSessionForClosedWindow(EditSession shown, Action reopen)
+        {
+            if (shown == null || !ReferenceEquals(shown, SessionService.Current)) return false;
+            if (SessionService.Close(CloseReason.User)) return true;
+            reopen?.Invoke();
+            return false;
         }
 
         private void CreateGUI() => Rebuild();
@@ -301,6 +348,15 @@ namespace Dennokoworks.DenAni.Editor.UI.Window
             m_ModeRefine.RegisterValueChangedCallback(e => SetWorkModeFromToolbar(WorkMode.Refine));
             bar.Add(m_ModeBlocking);
             bar.Add(m_ModeRefine);
+            // ブロッキングの階段表示（既定 OFF = ブロッキングでもキーの間を補間する）。ブロッキングのときだけ出す
+            m_StepToggle = new ToolbarToggle { name = "denani-step-toggle", text = UiText.Get("ui.toolbar.step"), tooltip = UiText.Get("ui.toolbar.step.tooltip") };
+            m_StepToggle.RegisterValueChangedCallback(e =>
+            {
+                var s = m_Context?.Session;
+                if (s != null && s.Viewport.StepInBlocking != e.newValue) EditActions.ToggleStepInBlocking(s, m_Context.Runtime);
+                SyncModeToggles();
+            });
+            bar.Add(m_StepToggle);
             m_AutoKey = new ToolbarToggle { text = UiText.Get("ui.toolbar.autoKey"), value = DenAniUserPrefs.AutoKey, tooltip = UiText.Get("ui.toolbar.autoKey.tooltip") };
             m_AutoKey.RegisterValueChangedCallback(e => DenAniUserPrefs.AutoKey = e.newValue);
             bar.Add(m_AutoKey);
@@ -413,6 +469,11 @@ namespace Dennokoworks.DenAni.Editor.UI.Window
             if (session == null || m_ModeBlocking == null) return;
             m_ModeBlocking.SetValueWithoutNotify(session.Viewport.WorkMode == WorkMode.Blocking);
             m_ModeRefine.SetValueWithoutNotify(session.Viewport.WorkMode == WorkMode.Refine);
+            if (m_StepToggle != null)
+            {
+                m_StepToggle.SetValueWithoutNotify(session.Viewport.StepInBlocking);
+                m_StepToggle.style.display = session.Viewport.WorkMode == WorkMode.Blocking ? DisplayStyle.Flex : DisplayStyle.None;
+            }
         }
 
         private VisualElement MakeStatusBar()

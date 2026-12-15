@@ -317,6 +317,7 @@ namespace Dennokoworks.DenAni.Editor.UI.Window
             label.style.color = row.Style?.LabelColor is Color c ? new StyleColor(c) : new StyleColor(StyleKeyword.Null);
             label.tooltip = row.Kind == TrackRowKind.Summary ? UiText.Get("ui.timeline.summary.tooltip")
                 : row.Kind == TrackRowKind.Group ? UiText.Format("ui.timeline.group.tooltip", row.Title)
+                : row.Locked ? Core.Localization.L10n.WithTerms(row.Style?.Tooltip ?? row.Title, Core.Localization.L10n.Current, "keyLock")
                 : row.Style?.Tooltip ?? row.Title;
             bool selected = row.Kind != TrackRowKind.Summary && IsRowSelected(row);
             element.style.backgroundColor = selected ? s_SelectedRowBackground

@@ -45,6 +45,7 @@ namespace Dennokoworks.DenAni.Editor.UI.Window
             m_Plot.style.flexGrow = 1;
             m_Plot.style.overflow = Overflow.Hidden;
             m_Plot.style.backgroundColor = new Color(0f, 0f, 0f, 0.2f);
+            m_Plot.tooltip = UiText.Get("ui.curve.plot.tooltip");
             m_Plot.generateVisualContent += Draw;
             m_Plot.RegisterCallback<PointerDownEvent>(OnPointerDown);
             m_Plot.RegisterCallback<PointerMoveEvent>(OnPointerMove);
