@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using Dennokoworks.DenAni.Editor.Core.ClipIO;
@@ -33,6 +33,8 @@ namespace Dennokoworks.DenAni.Editor.Core.Session
         public bool ForceCloseExisting { get; set; }
         /// <summary>作業モード（null ならユーザー設定の既定値 <see cref="DenAniUserPrefs.DefaultWorkMode"/>）。</summary>
         public WorkMode? WorkMode { get; set; }
+        /// <summary>ブロッキングの階段表示（null ならユーザー設定 <see cref="DenAniUserPrefs.StepInBlocking"/>）。</summary>
+        public bool? StepInBlocking { get; set; }
     }
 
     /// <summary>セッションの開始の結果。</summary>
@@ -236,6 +238,7 @@ namespace Dennokoworks.DenAni.Editor.Core.Session
             var session = new EditSession(sessionId, doc, avatar, target, request.Mode, history);
             // 新しいセッションの作業モードはユーザー設定の既定値（UI_UX_PLAN.md §4.5）
             session.Viewport.SetWorkMode(request.WorkMode ?? DenAniUserPrefs.DefaultWorkMode);
+            session.Viewport.SetStepInBlocking(request.StepInBlocking ?? DenAniUserPrefs.StepInBlocking);
             var host = SessionHost.GetOrCreate();
             try
             {

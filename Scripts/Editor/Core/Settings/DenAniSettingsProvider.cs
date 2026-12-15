@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using Dennokoworks.DenAni.Editor.Core.Localization;
 using Dennokoworks.DenAni.Model.Viewport;
@@ -92,6 +92,7 @@ namespace Dennokoworks.DenAni.Editor.Core.Settings
             };
             workMode.RegisterValueChangedCallback(e => DenAniUserPrefs.DefaultWorkMode = (WorkMode)e.newValue);
             container.Add(workMode);
+            AddToggle(container, "settings.stepInBlocking", () => DenAniUserPrefs.StepInBlocking, v => DenAniUserPrefs.StepInBlocking = v, "blocking");
         }
 
         /// <summary>トグルを足す。ツールチップは "&lt;labelKey&gt;.tooltip"（terms があれば用語集の説明を後ろに足す）。</summary>

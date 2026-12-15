@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using Dennokoworks.DenAni.Editor.Core.ClipIO;
 using Dennokoworks.DenAni.Editor.Core.Extensibility;
@@ -429,6 +429,7 @@ namespace Dennokoworks.DenAni.Editor.Core.Session
             m_Session.Overrides.Changed += OnOverridesChanged;
             m_Session.Viewport.Time.Changed += OnTimeChanged;
             m_Session.Viewport.WorkModeChanged += OnWorkModeChanged;
+            m_Session.Viewport.StepInBlockingChanged += OnWorkModeChanged;
             m_LastFrame = m_Session.Viewport.Time.CurrentFrame;
             if (m_Options.HookEditorUpdate)
             {
@@ -446,6 +447,7 @@ namespace Dennokoworks.DenAni.Editor.Core.Session
             m_Session.Overrides.Changed -= OnOverridesChanged;
             m_Session.Viewport.Time.Changed -= OnTimeChanged;
             m_Session.Viewport.WorkModeChanged -= OnWorkModeChanged;
+            m_Session.Viewport.StepInBlockingChanged -= OnWorkModeChanged;
             if (m_UpdateHooked)
             {
                 EditorApplication.update -= Tick;

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using Dennokoworks.DenAni.Editor.Core.Localization;
 using Dennokoworks.DenAni.Model.Viewport;
@@ -80,6 +80,7 @@ namespace Dennokoworks.DenAni.Editor.Core.Settings
         private const string ShowSecondsKey = KeyPrefix + "ShowSeconds";
         private const string DefaultWorkModeKey = KeyPrefix + "DefaultWorkMode";
         private const string ShowIkDetailsKey = KeyPrefix + "ShowIkDetails";
+        private const string StepInBlockingKey = KeyPrefix + "StepInBlocking";
 
         private static IPrefsStore s_Store;
 
@@ -175,6 +176,16 @@ namespace Dennokoworks.DenAni.Editor.Core.Settings
                 Store.SetInt(DefaultWorkModeKey, (int)value);
                 Changed?.Invoke(DefaultWorkModeKey);
             }
+        }
+
+        /// <summary>
+        /// ブロッキングでキーの間を補間せず前のキーのまま表示する（階段表示）。既定 false（ブロッキングでも補間して動きを確認できる）。
+        /// 新しいセッションの初期値になり、ツールバーや HUD で切り替えると、ここにも覚える。
+        /// </summary>
+        public static bool StepInBlocking
+        {
+            get => Store.GetBool(StepInBlockingKey, false);
+            set => SetBool(StepInBlockingKey, value);
         }
 
         /// <summary>言語の設定から実際の言語を決める。</summary>

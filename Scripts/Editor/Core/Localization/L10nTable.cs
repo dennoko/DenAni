@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 
 namespace Dennokoworks.DenAni.Editor.Core.Localization
 {
@@ -32,8 +32,8 @@ namespace Dennokoworks.DenAni.Editor.Core.Localization
                 "Muscle: a Humanoid joint value from -1 to 1. The same values give the same pose on avatars with different proportions."),
             ["glossary.tangentMode"] = ("接線モード: キーの前後のカーブの形です。ClampedAuto（既定。行き過ぎない滑らかな曲線）、Auto（滑らか）、Linear（直線）、Constant（次のキーまで値を保つ）など。キーを打ち直しても、今あるキーの接線モードは保ちます。",
                 "Tangent mode: the curve shape around a key. ClampedAuto (default, smooth without overshoot), Auto (smooth), Linear (straight), Constant (holds until the next key), and so on. Re-keying keeps the tangent mode of existing keys."),
-            ["glossary.blocking"] = ("ブロッキング: 要所のフレームでポーズを作り、キーを打っていく工程です。キーの間は前のキーのポーズのまま表示し、K で全身をキーにします。",
-                "Blocking: the stage where you pose the key moments. Between keys the previous key's pose is held, and K keys the whole body."),
+            ["glossary.blocking"] = ("ブロッキング: 要所のフレームでポーズを作り、キーを打っていく工程です。K で全身をキーにします。キーの間は補間して表示します（「階段」を ON にすると前のキーのポーズのまま表示します）。",
+                "Blocking: the stage where you pose the key moments. K keys the whole body. Keys are interpolated (turn on Stepped to hold the previous key's pose instead)."),
             ["glossary.refine"] = ("仕上げ: キーの間の動きを詰める工程です。通常の補間で表示し、K は変更したところだけをキーにします。キーの間では中割りスライダーを使えます。",
                 "Refine: the stage where you polish the motion between keys. Shows normal interpolation, and K keys only what changed. The in-between slider is available between keys."),
             ["glossary.inbetween"] = ("中割り: キーとキーの間に入れるポーズです。中割りスライダーで、前のキーのポーズ（0%）と次のキーのポーズ（100%）を混ぜて作れます。",
@@ -70,6 +70,9 @@ namespace Dennokoworks.DenAni.Editor.Core.Localization
             ["settings.defaultWorkMode"] = ("新しいセッションの作業モード", "Default Work Mode"),
             ["settings.defaultWorkMode.tooltip"] = ("新しく始めたセッションの作業モードです。開いているセッションのモードは変えません（切り替えはツールバーか Tab）",
                 "Work mode of newly started sessions. The open session keeps its mode (switch it on the toolbar or with Tab)."),
+            ["settings.stepInBlocking"] = ("ブロッキングで階段表示", "Stepped Preview in Blocking"),
+            ["settings.stepInBlocking.tooltip"] = ("ON にすると、ブロッキングでキーの間を補間せず、前のキーのポーズのまま表示します（既定は OFF = 補間して動きを確認できる）。ツールバーと Scene の帯の「階段」でも切り替えられ、その選択もここに覚えます",
+                "When on, Blocking holds the previous key's pose instead of interpolating between keys (off by default, so you can watch the motion). The Stepped button on the toolbar and the Scene bar switches it too and is remembered here."),
 
             // ---- 設定（Project Settings > DenAni）。キーは "settings.project.<フィールド名から m_ を除いたもの>" ----
             ["settings.project.BackupFolder"] = ("バックアップのフォルダ", "Backup Folder"),
@@ -247,6 +250,14 @@ namespace Dennokoworks.DenAni.Editor.Core.Localization
             ["op.cancelled"] = ("キャンセルしました", "Cancelled."),
             ["op.notHumanoid"] = ("Humanoid のアバターでないため使えません", "Not available because the avatar is not Humanoid."),
             ["op.ikUnavailable"] = ("このアバターでは IK を使えません（必須のボーンがありません）", "IK is not available for this avatar (required bones are missing)."),
+            ["cmd.plantFoot"] = ("足を接地", "Plant Foot"),
+            ["cmd.groundBody"] = ("全身の高さを地面に合わせる", "Ground the Body"),
+            ["cmd.groundAll"] = ("全身を接地", "Ground All"),
+            ["op.ground.footMissing"] = ("足のボーンが無いため接地できません", "Cannot plant the foot: the foot bone is missing."),
+            ["op.ground.unreachable"] = ("足が地面に届きませんでした（ずれ {0:0.0} cm）。先に「高さを地面に合わせる」を使ってください",
+                "The foot could not reach the ground (off by {0:0.0} cm). Use Ground the Body first."),
+            ["op.ground.alreadyGrounded"] = ("すでに地面の高さです", "Already at ground height."),
+            ["op.ground.moved"] = ("全身を {0:+0.0;-0.0} cm 動かして地面に合わせました", "Moved the body {0:+0.0;-0.0} cm to the ground."),
             ["op.ikNoEffector"] = ("固定する手足を選んでください", "Select the hands or feet to pin."),
             ["op.invalidRange"] = ("フレームの範囲が正しくありません", "Invalid frame range."),
             ["op.ikNotConverged"] = ("{0} フレームで誤差が許容値を超えました（最大 {1:F2} mm）", "The error exceeded the tolerance on {0} frames (max {1:F2} mm)."),
