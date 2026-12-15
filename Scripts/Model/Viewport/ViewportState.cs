@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using Dennokoworks.DenAni.Model.Document;
 using UnityEngine;
@@ -270,6 +270,8 @@ namespace Dennokoworks.DenAni.Model.Viewport
         [SerializeField] private ViewFilter m_Filter = new ViewFilter();
         // 既定は仕上げ（従来の挙動）。新しいセッションでは SessionService がユーザー設定の既定値を入れる
         [SerializeField] private WorkMode m_WorkMode = WorkMode.Refine;
+        // ブロッキングでキーの間を補間せず前のキーのまま表示するか（既定は補間する。新しいセッションでは SessionService がユーザー設定の値を入れる）
+        [SerializeField] private bool m_StepInBlocking;
 
         public SelectionState Selection => m_Selection ?? (m_Selection = new SelectionState());
         public TimeState Time => m_Time ?? (m_Time = new TimeState());
@@ -282,8 +284,26 @@ namespace Dennokoworks.DenAni.Model.Viewport
         /// <summary>作業モード（UI_UX_PLAN.md §4.5）。ドキュメントには影響しない。</summary>
         public WorkMode WorkMode => m_WorkMode;
 
-        /// <summary>プレビューと基準ポーズをステップ評価するか（ブロッキングのとき）。</summary>
-        public bool IsStepEvaluation => m_WorkMode == WorkMode.Blocking;
+        /// <summary>評価の仕方（<see cref="IsStepEvaluation"/>）が変わるかもしれない設定が変わったとき（<see cref="SetStepInBlocking"/>）。</summary>
+        public event Action StepInBlockingChanged;
+
+        /// <summary>
+        /// ブロッキングでキーの間を補間せず、前のキーのポーズのまま表示するか（階段表示。既定 false = ブロッキングでも補間する）。
+        /// 仕上げではいつも補間する。
+        /// </summary>
+        public bool StepInBlocking => m_StepInBlocking;
+
+        /// <summary>プレビューと基準ポーズをステップ評価するか（ブロッキングで、階段表示を選んでいるとき）。</summary>
+        public bool IsStepEvaluation => m_WorkMode == WorkMode.Blocking && m_StepInBlocking;
+
+        /// <summary>ブロッキングの階段表示を設定する。変わったら true（<see cref="StepInBlockingChanged"/> を発行する）。</summary>
+        public bool SetStepInBlocking(bool value)
+        {
+            if (m_StepInBlocking == value) return false;
+            m_StepInBlocking = value;
+            StepInBlockingChanged?.Invoke();
+            return true;
+        }
 
         /// <summary>作業モードを設定する。変わったら true（<see cref="WorkModeChanged"/> を発行する）。</summary>
         public bool SetWorkMode(WorkMode mode)
