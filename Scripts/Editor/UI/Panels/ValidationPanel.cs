@@ -79,7 +79,7 @@ namespace Dennokoworks.DenAni.Editor.UI.Panels
                     list.Clear();
                     list.Add(new HelpBox(e.Message, HelpBoxMessageType.Error));
                 }
-            }) { text = UiText.Get("ui.validation.run") });
+            }) { text = UiText.Get("ui.validation.run"), tooltip = UiText.Get("ui.validation.run.tooltip") });
             root.Add(list);
             Show(new List<ValidationIssue>());
             return root;
@@ -110,6 +110,7 @@ namespace Dennokoworks.DenAni.Editor.UI.Panels
             row.Add(box);
             if (issue.Channel.IsValid)
             {
+                box.tooltip = UiText.Get("ui.validation.issue.tooltip");
                 box.RegisterCallback<ClickEvent>(_ =>
                 {
                     var session = context.Session;
@@ -123,7 +124,7 @@ namespace Dennokoworks.DenAni.Editor.UI.Panels
                 {
                     try { issue.Fix(); }
                     catch (Exception e) { Debug.LogException(e); }
-                }) { text = UiText.Get("ui.validation.fix") });
+                }) { text = UiText.Get("ui.validation.fix"), tooltip = UiText.Get("ui.validation.fix.tooltip") });
             }
             return row;
         }

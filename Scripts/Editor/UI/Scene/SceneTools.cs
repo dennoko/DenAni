@@ -17,7 +17,7 @@ namespace Dennokoworks.DenAni.Editor.UI.Scene
     {
         public const string ToolId = "denani.tool.select";
         public string Id => ToolId;
-        public string TitleKey => "ui.tool.select";
+        public string TitleKey => "ui.scene.tool.pose"; // 内部部品なので表示されない（ポーズツールの名前を返す）
         public int Order => 0;
         public void OnActivate(ToolContext context) { }
         public void OnDeactivate() { }
@@ -48,7 +48,7 @@ namespace Dennokoworks.DenAni.Editor.UI.Scene
         private Vector3 m_HipsHandlePosition;
 
         public string Id => ToolId;
-        public string TitleKey => "ui.tool.fk";
+        public string TitleKey => "ui.scene.tool.pose"; // 内部部品（ポーズツールの名前）
         public int Order => 10;
 
         /// <summary>ドラッグ中か（回転リング、移動ハンドル、トラックボール）。</summary>
@@ -264,7 +264,7 @@ namespace Dennokoworks.DenAni.Editor.UI.Scene
         private readonly bool[] m_Valid = new bool[10];
 
         public string Id => "denani.tool.ik";
-        public string TitleKey => "ui.tool.ik";
+        public string TitleKey => "ui.scene.tool.pose"; // 内部部品（ポーズツールの名前）
         public int Order => 20;
 
         /// <summary>ドラッグ中か。</summary>

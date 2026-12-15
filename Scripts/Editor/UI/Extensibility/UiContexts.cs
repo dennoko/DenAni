@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using Dennokoworks.DenAni.Editor.Core.Operations;
 using Dennokoworks.DenAni.Editor.Core.Session;
@@ -65,6 +65,7 @@ namespace Dennokoworks.DenAni.Editor.UI.Extensibility
                 session.Overrides.Changed += OnOverridesChanged;
                 session.History.Changed += OnHistoryChanged;
                 session.Viewport.WorkModeChanged += OnWorkModeChanged;
+                session.Viewport.StepInBlockingChanged += OnWorkModeChanged;
             }
             if (runtime != null) runtime.Saved += OnSaved;
             DenAniUserPrefs.Changed += OnPrefsChanged;
@@ -163,6 +164,7 @@ namespace Dennokoworks.DenAni.Editor.UI.Extensibility
                 Session.Overrides.Changed -= OnOverridesChanged;
                 Session.History.Changed -= OnHistoryChanged;
                 Session.Viewport.WorkModeChanged -= OnWorkModeChanged;
+                Session.Viewport.StepInBlockingChanged -= OnWorkModeChanged;
             }
             if (Runtime != null) Runtime.Saved -= OnSaved;
             DenAniUserPrefs.Changed -= OnPrefsChanged;

@@ -1,4 +1,4 @@
-using Dennokoworks.DenAni.Editor.Core.Operations;
+﻿using Dennokoworks.DenAni.Editor.Core.Operations;
 using Dennokoworks.DenAni.Editor.Core.Session;
 using Dennokoworks.DenAni.Editor.UI.Window;
 using UnityEditor;
@@ -11,7 +11,7 @@ namespace Dennokoworks.DenAni.Editor.UI.Scene
     /// ショートカット（ARCHITECTURE.md §11.5）。
     /// <list type="bullet">
     /// <item>DenAni ウィンドウにフォーカスがあるとき: Ctrl+Z / Ctrl+Y（Ctrl+Shift+Z）は DenAni の履歴（Unity の Undo を使わない）</item>
-    /// <item>編集の操作（K、Shift+K、Esc、Space、, / .、Alt+, / Alt+.、/、M、Tab、Ctrl+S）は <see cref="EditActions"/> に渡す。
+    /// <item>編集の操作（K、Shift+K、Esc、Space、, / .、Alt+, / Alt+.、/、M、Tab、G / Shift+G、Ctrl+S）は <see cref="EditActions"/> に渡す。
     ///   Scene ビューと DenAni ウィンドウの両方の文脈に登録する（Ctrl+S はウィンドウだけ）。ID は <see cref="SceneIds"/> と <see cref="WindowIds"/></item>
     /// <item>Scene ビュー: Unity 2022.3 では IShortcutToolContext と ShortcutManager.RegisterContext が公開されていないため、
     ///   Scene ビューの文脈のショートカットとして登録し、DenAni のツールが有効なときだけ DenAni の履歴へ、それ以外は Unity の Undo へ渡す</item>
@@ -55,6 +55,8 @@ namespace Dennokoworks.DenAni.Editor.UI.Scene
             public const string MiddleFrame = "DenAni/Scene/Middle Frame";
             public const string Mirror = "DenAni/Scene/Mirror Pose";
             public const string ToggleWorkMode = "DenAni/Scene/Toggle Work Mode";
+            public const string Ground = "DenAni/Scene/Ground (Selected Foot or Body)";
+            public const string GroundBody = "DenAni/Scene/Ground the Body";
         }
 
         /// <summary>DenAni ウィンドウの文脈のショートカットの ID。</summary>
@@ -71,6 +73,8 @@ namespace Dennokoworks.DenAni.Editor.UI.Scene
             public const string MiddleFrame = "DenAni/Window/Middle Frame";
             public const string Mirror = "DenAni/Window/Mirror Pose";
             public const string ToggleWorkMode = "DenAni/Window/Toggle Work Mode";
+            public const string Ground = "DenAni/Window/Ground (Selected Foot or Body)";
+            public const string GroundBody = "DenAni/Window/Ground the Body";
             public const string Save = "DenAni/Window/Save";
         }
 
@@ -99,6 +103,10 @@ namespace Dennokoworks.DenAni.Editor.UI.Scene
         private static void SceneMirror() => EditActions.Mirror(S, Rt);
         [Shortcut(SceneIds.ToggleWorkMode, typeof(SceneView), KeyCode.Tab)]
         private static void SceneToggleWorkMode() => EditActions.ToggleWorkMode(S, Rt);
+        [Shortcut(SceneIds.Ground, typeof(SceneView), KeyCode.G)]
+        private static void SceneGround() => EditActions.Ground(S, Rt);
+        [Shortcut(SceneIds.GroundBody, typeof(SceneView), KeyCode.G, ShortcutModifiers.Shift)]
+        private static void SceneGroundBody() => EditActions.GroundBody(S, Rt);
 
         [Shortcut(WindowIds.Key, typeof(DenAniWindow), KeyCode.K)]
         private static void WindowKey() => EditActions.Key(S, Rt, KeyScope.Default);
@@ -122,6 +130,10 @@ namespace Dennokoworks.DenAni.Editor.UI.Scene
         private static void WindowMirror() => EditActions.Mirror(S, Rt);
         [Shortcut(WindowIds.ToggleWorkMode, typeof(DenAniWindow), KeyCode.Tab)]
         private static void WindowToggleWorkMode() => EditActions.ToggleWorkMode(S, Rt);
+        [Shortcut(WindowIds.Ground, typeof(DenAniWindow), KeyCode.G)]
+        private static void WindowGround() => EditActions.Ground(S, Rt);
+        [Shortcut(WindowIds.GroundBody, typeof(DenAniWindow), KeyCode.G, ShortcutModifiers.Shift)]
+        private static void WindowGroundBody() => EditActions.GroundBody(S, Rt);
         [Shortcut(WindowIds.Save, typeof(DenAniWindow), KeyCode.S, ShortcutModifiers.Action)]
         private static void WindowSave() => EditActions.Save(S, Rt);
 

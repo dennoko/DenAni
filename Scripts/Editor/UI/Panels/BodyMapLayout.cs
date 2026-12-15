@@ -101,6 +101,29 @@ namespace Dennokoworks.DenAni.Editor.UI.Panels
             return false;
         }
 
+        /// <summary>図の左右の余白（ピクセル。1 つの図の片側）。</summary>
+        public const float CanvasMargin = 2f;
+        /// <summary>縮めるときの下限の倍率（これより狭いと図が折り返す）。</summary>
+        public const float MinScale = 0.6f;
+        /// <summary>点の直径はここまでしか縮めない（クリックしやすさのため）。</summary>
+        public const float MinDotScale = 0.75f;
+
+        /// <summary>3 つの図（右手、全身、左手）を等倍で横に並べたときの幅（ピクセル。余白を含む。約 298）。</summary>
+        public static float NaturalWidth => HandCanvas.x * 2f + BodyCanvas.x + CanvasMargin * 2f * 3f;
+
+        /// <summary>
+        /// 使える幅に合わせた図の倍率（R3。右パネルが狭くても 3 つの図を 1 行に収める）。
+        /// 等倍で収まれば 1、狭ければ 幅 / <see cref="NaturalWidth"/>（下限 <see cref="MinScale"/>）。幅が分からない（0 以下、NaN）なら 1。
+        /// </summary>
+        public static float ComputeScale(float availableWidth)
+        {
+            if (float.IsNaN(availableWidth) || availableWidth <= 0f) return 1f;
+            return Mathf.Clamp(availableWidth / NaturalWidth, MinScale, 1f);
+        }
+
+        /// <summary>倍率を掛けた点の直径（<see cref="MinDotScale"/> より小さくはしない）。</summary>
+        public static float ScaleDot(float dotSize, float scale) => dotSize * Mathf.Clamp(scale, MinDotScale, 1f);
+
         /// <summary>図の大きさ（ピクセル）。</summary>
         public static Vector2 GetCanvasSize(BodyMapRegion region) => region == BodyMapRegion.Body ? BodyCanvas : HandCanvas;
 

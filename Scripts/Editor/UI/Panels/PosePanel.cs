@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using Dennokoworks.DenAni.Editor.Core.Operations;
 using Dennokoworks.DenAni.Editor.Core.Session;
@@ -33,6 +33,11 @@ namespace Dennokoworks.DenAni.Editor.UI.Panels
         public const string SelectedBoneContainerName = "pose-selected-bone";
         /// <summary>中割りのスライダーの名前（テスト用）。</summary>
         public const string InbetweenSliderName = "pose-inbetween";
+        /// <summary>接地のボタンの行と各ボタンの名前。</summary>
+        public const string GroundRowName = "pose-ground";
+        public const string PlantLeftButtonName = "pose-plant-left";
+        public const string PlantRightButtonName = "pose-plant-right";
+        public const string GroundBodyButtonName = "pose-ground-body";
         /// <summary>選んだボーンのスライダーを出すボーンの数の上限。</summary>
         public const int MaxSelectedBones = 4;
 
@@ -79,6 +84,21 @@ namespace Dennokoworks.DenAni.Editor.UI.Panels
                     () => { context.Report(PastePoseOperation.Paste(session, context.AutoKey)); context.RequestSample(); }),
                 resetPart,
                 mirrorTo));
+
+            // 接地（Humanoid だけ。地面はアバターのルートの高さ）
+            var plantLeft = PanelUtil.MakeButton(UiText.Get("ui.pose.plantLeft"), UiText.Get("ui.pose.plantLeft.tooltip"),
+                () => EditActions.PlantFoot(session, context.Runtime, GroundFoot.Left));
+            plantLeft.name = PlantLeftButtonName;
+            var plantRight = PanelUtil.MakeButton(UiText.Get("ui.pose.plantRight"), UiText.Get("ui.pose.plantRight.tooltip"),
+                () => EditActions.PlantFoot(session, context.Runtime, GroundFoot.Right));
+            plantRight.name = PlantRightButtonName;
+            var groundBody = PanelUtil.MakeButton(UiText.Get("ui.pose.groundBody"), UiText.Get("ui.pose.groundBody.tooltip"),
+                () => EditActions.GroundBody(session, context.Runtime));
+            groundBody.name = GroundBodyButtonName;
+            var groundRow = PanelUtil.Row(plantLeft, plantRight, groundBody);
+            groundRow.name = GroundRowName;
+            groundRow.style.display = PoseChannelSets.IsHumanoid(session) ? DisplayStyle.Flex : DisplayStyle.None;
+            root.Add(groundRow);
             void UpdateCommon()
             {
                 var parts = BodyMapSelection.GetSelectedParts(session);

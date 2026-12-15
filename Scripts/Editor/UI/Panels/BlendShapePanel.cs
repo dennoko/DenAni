@@ -36,7 +36,7 @@ namespace Dennokoworks.DenAni.Editor.UI.Panels
             var session = context.Session;
             var avatarRoot = session?.Avatar?.Root;
             if (avatarRoot == null) return root;
-            var search = new ToolbarSearchField();
+            var search = new ToolbarSearchField { tooltip = UiText.Get("ui.bs.search.tooltip") };
             search.style.width = StyleKeyword.Auto;
             root.Add(search);
             var list = new VisualElement();
@@ -62,7 +62,7 @@ namespace Dennokoworks.DenAni.Editor.UI.Panels
                         string name = mesh.GetBlendShapeName(i);
                         var ch = Channel(path, name);
                         float initial = session.Avatar.InitialValues.TryGetValue(ch.Binding, out float iv) ? iv : 0f;
-                        var slider = new Slider(name, 0f, 100f) { showInputField = true, name = name };
+                        var slider = new Slider(name, 0f, 100f) { showInputField = true, name = name, tooltip = UiText.Get("ui.bs.slider.tooltip") };
                         slider.labelElement.style.minWidth = 140;
                         PanelUtil.BindSlider(context, slider, () => PanelUtil.CurrentValue(context, ch, initial), v => PanelUtil.Single(ch, v));
                         foldout.Add(slider);

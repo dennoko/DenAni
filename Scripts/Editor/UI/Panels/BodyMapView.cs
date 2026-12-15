@@ -15,6 +15,7 @@ namespace Dennokoworks.DenAni.Editor.UI.Panels
     /// <item>点の色は <see cref="UiColors.ForBone"/>（未登録の変更 &gt; 選択 &gt; キーあり &gt; ロック &gt; 通常）</item>
     /// <item>クリックで選択、Shift で追加（選んでいれば外す）。部位の見出しのクリックで部位ごと選ぶ</item>
     /// <item>手指は全身図の手の横の小さな拡大図</item>
+    /// <item>右パネルが狭いときは、3 つの図を幅に合わせて縮める（座標は正規化座標なので、図の大きさを変えて点を置き直す。<see cref="BodyMapLayout.ComputeScale"/>）</item>
     /// </list>
     /// </summary>
     public sealed class BodyMapView : VisualElement
@@ -44,6 +45,8 @@ namespace Dennokoworks.DenAni.Editor.UI.Panels
 
         private readonly PanelContext m_Context;
         private readonly Dictionary<HumanBodyBones, Button> m_Dots = new Dictionary<HumanBodyBones, Button>();
+        private readonly Dictionary<BodyMapRegion, VisualElement> m_Canvases = new Dictionary<BodyMapRegion, VisualElement>();
+        private float m_Scale = 1f;
 
         public BodyMapView(PanelContext context)
         {
@@ -79,6 +82,7 @@ namespace Dennokoworks.DenAni.Editor.UI.Panels
             maps.Add(MakeCanvas(BodyMapRegion.RightHand));
             maps.Add(MakeCanvas(BodyMapRegion.Body));
             maps.Add(MakeCanvas(BodyMapRegion.LeftHand));
+            maps.RegisterCallback<GeometryChangedEvent>(e => SetScale(BodyMapLayout.ComputeScale(e.newRect.width)));
             Add(maps);
 
             context.Changed += OnChanged;
@@ -87,6 +91,18 @@ namespace Dennokoworks.DenAni.Editor.UI.Panels
 
         /// <summary>出しているボーンの点（テスト用）。</summary>
         public IReadOnlyDictionary<HumanBodyBones, Button> Dots => m_Dots;
+
+        /// <summary>今の図の倍率（1 が等倍。テスト用）。</summary>
+        public float Scale => m_Scale;
+
+        /// <summary>図の倍率を変えて、図の大きさと点の位置・大きさを置き直す。</summary>
+        public void SetScale(float scale)
+        {
+            scale = Mathf.Clamp(scale, BodyMapLayout.MinScale, 1f);
+            if (Mathf.Abs(scale - m_Scale) < 0.005f) return;
+            m_Scale = scale;
+            foreach (var kv in m_Canvases) LayoutCanvas(kv.Key, kv.Value);
+        }
 
         /// <summary>点のクリック（shift なら追加・解除）。</summary>
         public void ClickBone(HumanBodyBones bone, bool shift)
@@ -132,20 +148,16 @@ namespace Dennokoworks.DenAni.Editor.UI.Panels
 
         private VisualElement MakeCanvas(BodyMapRegion region)
         {
-            var size = BodyMapLayout.GetCanvasSize(region);
-            float dot = BodyMapLayout.GetDotSize(region);
             var canvas = new VisualElement { name = "bodymap-" + region };
-            canvas.style.width = size.x;
-            canvas.style.height = size.y;
             canvas.style.flexShrink = 0;
-            canvas.style.marginLeft = 2;
-            canvas.style.marginRight = 2;
+            canvas.style.marginLeft = BodyMapLayout.CanvasMargin;
+            canvas.style.marginRight = BodyMapLayout.CanvasMargin;
             canvas.style.backgroundColor = s_CanvasColor;
             canvas.style.borderTopLeftRadius = 4;
             canvas.style.borderTopRightRadius = 4;
             canvas.style.borderBottomLeftRadius = 4;
             canvas.style.borderBottomRightRadius = 4;
-            canvas.generateVisualContent += mgc => DrawLines(mgc, region, size);
+            canvas.generateVisualContent += mgc => DrawLines(mgc, region, CanvasSize(region));
 
             var session = m_Context.Session;
             foreach (var bone in BodyMapLayout.Bones)
@@ -158,21 +170,40 @@ namespace Dennokoworks.DenAni.Editor.UI.Panels
                 button.clickable = new Clickable(e => ClickBone(b, IsShift(e)));
                 var s = button.style;
                 s.position = Position.Absolute;
+                s.marginLeft = 0; s.marginRight = 0; s.marginTop = 0; s.marginBottom = 0;
+                s.paddingLeft = 0; s.paddingRight = 0; s.paddingTop = 0; s.paddingBottom = 0;
+                s.borderTopWidth = 1; s.borderBottomWidth = 1; s.borderLeftWidth = 1; s.borderRightWidth = 1;
+                canvas.Add(button);
+                m_Dots[bone] = button;
+            }
+            m_Canvases[region] = canvas;
+            LayoutCanvas(region, canvas);
+            return canvas;
+        }
+
+        private Vector2 CanvasSize(BodyMapRegion region) => BodyMapLayout.GetCanvasSize(region) * m_Scale;
+
+        /// <summary>今の倍率で、図の大きさと、その図の点の位置・大きさを決める。</summary>
+        private void LayoutCanvas(BodyMapRegion region, VisualElement canvas)
+        {
+            var size = CanvasSize(region);
+            float dot = BodyMapLayout.ScaleDot(BodyMapLayout.GetDotSize(region), m_Scale);
+            canvas.style.width = size.x;
+            canvas.style.height = size.y;
+            foreach (var kv in m_Dots)
+            {
+                if (!BodyMapLayout.TryGet(kv.Key, out var r, out var p) || r != region) continue;
+                var s = kv.Value.style;
                 s.left = p.x * size.x - dot * 0.5f;
                 s.top = p.y * size.y - dot * 0.5f;
                 s.width = dot;
                 s.height = dot;
                 s.minWidth = dot;
                 s.minHeight = dot;
-                s.marginLeft = 0; s.marginRight = 0; s.marginTop = 0; s.marginBottom = 0;
-                s.paddingLeft = 0; s.paddingRight = 0; s.paddingTop = 0; s.paddingBottom = 0;
-                s.borderTopWidth = 1; s.borderBottomWidth = 1; s.borderLeftWidth = 1; s.borderRightWidth = 1;
                 s.borderTopLeftRadius = dot * 0.5f; s.borderTopRightRadius = dot * 0.5f;
                 s.borderBottomLeftRadius = dot * 0.5f; s.borderBottomRightRadius = dot * 0.5f;
-                canvas.Add(button);
-                m_Dots[bone] = button;
             }
-            return canvas;
+            canvas.MarkDirtyRepaint();
         }
 
         private static void DrawLines(MeshGenerationContext mgc, BodyMapRegion region, Vector2 size)

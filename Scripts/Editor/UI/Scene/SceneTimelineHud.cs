@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using Dennokoworks.DenAni.Editor.Core.Operations;
 using Dennokoworks.DenAni.Editor.Core.Session;
@@ -62,6 +62,7 @@ namespace Dennokoworks.DenAni.Editor.UI.Scene
         private readonly Label m_Pending;
         private readonly Button m_Blocking;
         private readonly Button m_Refine;
+        private readonly Button m_Step;
         private readonly VisualElement m_InbetweenRow;
         private readonly Slider m_InbetweenSlider;
         private readonly Label m_InbetweenValue;
@@ -160,6 +161,12 @@ namespace Dennokoworks.DenAni.Editor.UI.Scene
             segment.Add(m_Refine);
             m_Row.Add(segment);
 
+            // ブロッキングの階段表示（既定 OFF = 補間して表示）。ブロッキングのときだけ出す
+            m_Step = new Button(ToggleStep) { name = "denani-hud-step" };
+            m_Step.style.flexShrink = 0;
+            m_Step.style.marginLeft = 2;
+            m_Row.Add(m_Step);
+
             // 2 段目: 中割り
             m_InbetweenRow = new VisualElement();
             m_InbetweenRow.style.flexDirection = FlexDirection.Row;
@@ -206,6 +213,8 @@ namespace Dennokoworks.DenAni.Editor.UI.Scene
         public Label FrameLabel => m_Frame;
         /// <summary>中割りの段。</summary>
         public VisualElement InbetweenRow => m_InbetweenRow;
+        /// <summary>ブロッキングの階段表示の切り替え。</summary>
+        public Button StepButton => m_Step;
         /// <summary>スクラブバー。</summary>
         public SceneHudScrubBar ScrubBar => m_Scrub;
         /// <summary>◆ のフレーム（最後に更新したもの）。</summary>
@@ -231,6 +240,7 @@ namespace Dennokoworks.DenAni.Editor.UI.Scene
                 session.Viewport.Selection.Changed += OnSelectionChanged;
                 session.Overrides.Changed += OnOverridesChanged;
                 session.Viewport.WorkModeChanged += OnWorkModeChanged;
+                session.Viewport.StepInBlockingChanged += OnWorkModeChanged;
             }
             m_KeysDirty = true;
             Refresh();
@@ -248,6 +258,7 @@ namespace Dennokoworks.DenAni.Editor.UI.Scene
                 s.Viewport.Selection.Changed -= OnSelectionChanged;
                 s.Overrides.Changed -= OnOverridesChanged;
                 s.Viewport.WorkModeChanged -= OnWorkModeChanged;
+                s.Viewport.StepInBlockingChanged -= OnWorkModeChanged;
             }
             m_Session = null;
             m_Runtime = null;
@@ -377,6 +388,8 @@ namespace Dennokoworks.DenAni.Editor.UI.Scene
             m_Blocking.tooltip = SceneUiText.Get("ui.scene.hud.blocking.tooltip");
             m_Refine.text = SceneUiText.Get("ui.scene.hud.refine");
             m_Refine.tooltip = SceneUiText.Get("ui.scene.hud.refine.tooltip");
+            m_Step.text = SceneUiText.Get("ui.scene.hud.step");
+            m_Step.tooltip = SceneUiText.Get("ui.scene.hud.step.tooltip");
             m_InbetweenSlider.label = SceneUiText.Get("ui.scene.hud.inbetween");
             m_InbetweenSlider.tooltip = SceneUiText.Get("ui.scene.hud.inbetween.tooltip");
         }
@@ -429,6 +442,8 @@ namespace Dennokoworks.DenAni.Editor.UI.Scene
             var mode = session.Viewport.WorkMode;
             StyleSegment(m_Blocking, mode == WorkMode.Blocking);
             StyleSegment(m_Refine, mode == WorkMode.Refine);
+            m_Step.style.display = mode == WorkMode.Blocking ? DisplayStyle.Flex : DisplayStyle.None;
+            StyleSegment(m_Step, session.Viewport.StepInBlocking);
 
             // 中割り
             bool humanoid = PoseChannelSets.IsHumanoid(session);
@@ -493,6 +508,12 @@ namespace Dennokoworks.DenAni.Editor.UI.Scene
         {
             if (!CanRun) return;
             if (m_Session.Viewport.SetWorkMode(mode)) m_Runtime?.RequestSample();
+        }
+
+        private void ToggleStep()
+        {
+            if (!CanRun) return;
+            EditActions.ToggleStepInBlocking(m_Session, m_Runtime);
         }
 
         // ---------------- 中割り ----------------

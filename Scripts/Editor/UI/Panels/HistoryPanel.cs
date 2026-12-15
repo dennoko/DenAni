@@ -49,6 +49,7 @@ namespace Dennokoworks.DenAni.Editor.UI.Panels
             {
                 selectionType = SelectionType.Single,
             };
+            list.tooltip = UiText.Get("ui.history.list.tooltip");
             list.style.minHeight = 200;
             list.style.flexGrow = 1;
             list.selectionChanged += _ =>

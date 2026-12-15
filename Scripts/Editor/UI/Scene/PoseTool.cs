@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using Dennokoworks.DenAni.Editor.Core.Extensibility;
 using Dennokoworks.DenAni.Editor.Core.Operations;
 using Dennokoworks.DenAni.Editor.Core.Session;
@@ -474,6 +474,25 @@ namespace Dennokoworks.DenAni.Editor.UI.Scene
                 });
             }
             else menu.AddDisabledItem(deleteContent);
+
+            // 接地（Humanoid だけ）
+            if (PoseChannelSets.IsHumanoid(session))
+            {
+                menu.AddSeparator(string.Empty);
+                if (GroundingOperation.TryGetFootOfBone(bone.HumanBone, out var foot))
+                {
+                    menu.AddItem(new GUIContent(SceneUiText.Get(foot == GroundFoot.Left ? "ui.scene.menu.plantLeft" : "ui.scene.menu.plantRight")), false, () =>
+                    {
+                        EditActions.PlantFoot(session, context.Runtime, foot);
+                        AfterMenu(context);
+                    });
+                }
+                menu.AddItem(new GUIContent(SceneUiText.Get("ui.scene.menu.groundBody")), false, () =>
+                {
+                    EditActions.GroundBody(session, context.Runtime);
+                    AfterMenu(context);
+                });
+            }
 
             menu.AddSeparator(string.Empty);
             menu.AddItem(new GUIContent(SceneUiText.Get("ui.scene.menu.copyPose")), false, () => CopyPose(context));

@@ -35,7 +35,7 @@ namespace Dennokoworks.DenAni.Editor.UI.Extensibility
         Create = 0,
         /// <summary>整える（削減、レイヤー、オニオンスキン、Foot IK、全身 IK）。<see cref="IPanelCategory"/> を実装していないパネルはこれ。</summary>
         Refine = 1,
-        /// <summary>仕上げ（検査、書き出し、再生確認）。</summary>
+        /// <summary>出力（検査、書き出し、再生確認）。R3 で「仕上げ」から改名（作業モードの「仕上げ」と区別するため）。</summary>
         Output = 2,
         /// <summary>その他（履歴、バックアップ）。タブには出さず、ツールバーの ⋮ メニューから開く。</summary>
         Utility = 3,

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Text;
 using Dennokoworks.DenAni.Editor.Core.Localization;
@@ -112,6 +112,11 @@ namespace Dennokoworks.DenAni.Editor.UI
                 "Switch the work mode to Blocking (Shortcut: Tab toggles).", "blocking");
             T("ui.toolbar.mode.refine.tooltip", "作業モードを仕上げにします（ショートカット: Tab で切り替え）",
                 "Switch the work mode to Refine (Shortcut: Tab toggles).", "refine");
+            R("ui.toolbar.step", "階段", "Stepped");
+            T("ui.toolbar.step.tooltip", "ON にすると、ブロッキングでキーの間を補間せず、前のキーのポーズのまま表示します。OFF（既定）なら補間して動きを確認できます。選んだ値は次のセッションにも使います",
+                "When on, Blocking holds the previous key's pose between keys instead of interpolating. Off (default) interpolates so you can watch the motion. The choice is remembered for new sessions.", "blocking");
+            R("ui.status.stepOn", "ブロッキング: 階段表示（キーの間は前のキーのまま）", "Blocking: stepped (holds the previous key between keys).");
+            R("ui.status.stepOff", "ブロッキング: 補間して表示", "Blocking: interpolated between keys.");
             T("ui.toolbar.autoKey.tooltip", "オートキーの ON/OFF を切り替えます", "Turn Auto Key on or off.", "autoKey");
             R("ui.toolbar.undo.tooltip", "元に戻す。DenAni の編集の履歴を 1 つ戻します（ショートカット: Ctrl+Z）", "Undo the last DenAni edit (Shortcut: Ctrl+Z).");
             R("ui.toolbar.redo.tooltip", "やり直す。戻した編集をもう一度行います（ショートカット: Ctrl+Y）", "Redo the undone edit (Shortcut: Ctrl+Y).");
@@ -151,6 +156,8 @@ namespace Dennokoworks.DenAni.Editor.UI
             R("ui.panel.ik.tooltip", "IK: ポーズツールの IK の設定と、区間ピン留めベイク", "IK: IK settings of the Pose tool, and range pin bake.");
             R("ui.panel.blendShape.tooltip", "表情: BlendShape のスライダー", "Expressions: blend shape sliders.");
             R("ui.panel.export.tooltip", "書き出し: VRChat のレイヤー（Action、Gesture、FX）用にクリップを書き出します", "Export: write clips for VRChat layers (Action, Gesture, FX).");
+            R("ui.panel.history.tooltip", "履歴: 操作の一覧。行をクリックするとその時点まで戻ります（⋮ から開く）", "History: the list of operations. Click a row to go back to that point (open from ⋮).");
+            R("ui.panel.backup.tooltip", "バックアップ: 自動で取ったバックアップの復元、取り出し、削除（⋮ から開く）", "Backups: restore, extract or delete automatic backups (open from ⋮).");
             R("ui.panel.validation.tooltip", "検査: 保存時の検証と VRC チェックの結果", "Checks: save-time validation and VRC checks.");
 
             // 絞り込み
@@ -310,6 +317,15 @@ namespace Dennokoworks.DenAni.Editor.UI
                 "Muscle value (-1 to 1). Dragging previews; releasing applies it (sets a key with Auto Key on, otherwise an unkeyed change).", "muscle");
             R("ui.pose.common", "よく使う操作", "Common actions");
             R("ui.pose.resetSelectedPart", "部位をリセット", "Reset part");
+            R("ui.pose.plantLeft", "左足を接地", "Plant left foot");
+            R("ui.pose.plantLeft.tooltip", "左足首を地面と平行にし、足の裏を地面の高さに置きます（脚を IK で曲げます。地面はアバターの位置の高さ）。脚を選んで G でも同じです",
+                "Levels the left foot with the ground and puts its sole at ground height (bends the leg with IK; the ground is at the avatar's position). Same as G with a leg bone selected.");
+            R("ui.pose.plantRight", "右足を接地", "Plant right foot");
+            R("ui.pose.plantRight.tooltip", "右足首を地面と平行にし、足の裏を地面の高さに置きます（脚を IK で曲げます。地面はアバターの位置の高さ）。脚を選んで G でも同じです",
+                "Levels the right foot with the ground and puts its sole at ground height (bends the leg with IK; the ground is at the avatar's position). Same as G with a leg bone selected.");
+            R("ui.pose.groundBody", "高さを地面に合わせる", "Ground the body");
+            R("ui.pose.groundBody.tooltip", "いちばん低い足の裏が地面の高さになるように、ポーズを変えずに全身を上下に動かします（ショートカット: Shift+G）",
+                "Moves the whole body up or down, without changing the pose, so the lowest sole touches the ground (Shortcut: Shift+G).");
             R("ui.pose.resetSelectedPart.tooltip", "選んだボーンの部位の Muscle を 0 に戻します", "Reset the muscles of the selected bones' parts to 0.");
             R("ui.pose.mirrorToOther", "反対側へ反転コピー", "Mirror to other side");
             R("ui.pose.mirrorToOther.tooltip", "選んだ部位（左腕など）のポーズを左右反転して反対側へ写します", "Copy the selected part's pose (e.g. left arm) to the opposite side, mirrored.");
@@ -504,6 +520,9 @@ namespace Dennokoworks.DenAni.Editor.UI
             R("ui.scene.menu.mirrorUnavailable", "反対側へ反転コピー", "Mirror to the Other Side");
             R("ui.scene.menu.selectPart", "部位を選択（{0}）", "Select Body Part ({0})");
             R("ui.scene.menu.selectPartUnavailable", "部位を選択", "Select Body Part");
+            R("ui.scene.menu.plantLeft", "左足を接地（地面と平行に） G", "Plant Left Foot (Level with Ground) G");
+            R("ui.scene.menu.plantRight", "右足を接地（地面と平行に） G", "Plant Right Foot (Level with Ground) G");
+            R("ui.scene.menu.groundBody", "全身の高さを地面に合わせる Shift+G", "Ground the Body Shift+G");
             R("ui.scene.menu.deleteKey", "今のフレームのこのボーンのキーを削除", "Delete This Bone's Keys on This Frame");
             R("ui.scene.menu.copyPose", "ポーズをコピー（選んだ部位） Ctrl+C", "Copy Pose (Selected Parts) Ctrl+C");
             R("ui.scene.menu.pastePose", "ポーズを貼り付け Ctrl+V", "Paste Pose Ctrl+V");
@@ -547,6 +566,9 @@ namespace Dennokoworks.DenAni.Editor.UI
             R("ui.scene.hud.refine", "仕上げ", "Refine");
             T("ui.scene.hud.refine.tooltip", "作業モードを仕上げにします（ショートカット: Tab で切り替え）",
                 "Switch the work mode to Refine (Shortcut: Tab toggles).", "refine");
+            R("ui.scene.hud.step", "階段", "Stepped");
+            T("ui.scene.hud.step.tooltip", "ON にすると、ブロッキングでキーの間を補間せず、前のキーのポーズのまま表示します。OFF（既定）なら補間して動きを確認できます",
+                "When on, Blocking holds the previous key's pose between keys instead of interpolating. Off (default) interpolates so you can watch the motion.", "blocking");
             R("ui.scene.hud.inbetween", "中割り", "In-between");
             T("ui.scene.hud.inbetween.tooltip",
                 "前のキーのポーズ（0%）と次のキーのポーズ（100%）を混ぜます。離すと確定します（オートキー OFF なら未登録の変更）。Esc で取り消し",

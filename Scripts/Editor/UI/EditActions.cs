@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using Dennokoworks.DenAni.Editor.Core.Extensibility;
 using Dennokoworks.DenAni.Editor.Core.Lifecycle;
 using Dennokoworks.DenAni.Editor.Core.Operations;
@@ -140,6 +140,40 @@ namespace Dennokoworks.DenAni.Editor.UI
             return result;
         }
 
+        // ---------------- 接地 ----------------
+
+        /// <summary>足を接地する（足首を地面と平行に、足の裏を地面の高さに。オートキー ON ならキー、OFF なら未登録の変更）。</summary>
+        public static OperationResult PlantFoot(EditSession session, SessionRuntime runtime, GroundFoot foot)
+        {
+            if (!CanRun(session, runtime)) return null;
+            var result = GroundingOperation.PlantFoot(session, foot, DenAniUserPrefs.AutoKey);
+            Report(runtime, result);
+            runtime?.RequestSample();
+            return result;
+        }
+
+        /// <summary>いちばん低い足の裏が地面の高さになるように全身を上下に動かす（Shift+G）。動かした量を通知する。</summary>
+        public static OperationResult GroundBody(EditSession session, SessionRuntime runtime)
+        {
+            if (!CanRun(session, runtime)) return null;
+            var result = GroundingOperation.GroundBody(session, DenAniUserPrefs.AutoKey, out float delta);
+            Report(runtime, result);
+            if (result.Success && result.CommittedChannels.Count > 0)
+                Notify(runtime, new ValidationIssue(ValidationSeverity.Info, "op.ground.moved", "op.ground.moved", delta * 100f));
+            runtime?.RequestSample();
+            return result;
+        }
+
+        /// <summary>
+        /// 選んでいるボーンが脚（太もも・すね・足首・つま先）ならその足を接地し、そうでなければ全身の高さを地面に合わせる（G）。
+        /// </summary>
+        public static OperationResult Ground(EditSession session, SessionRuntime runtime)
+        {
+            if (!CanRun(session, runtime)) return null;
+            if (GroundingOperation.TryGetFootOfBone(session.Viewport.Selection.ActiveHumanBone, out var foot)) return PlantFoot(session, runtime, foot);
+            return GroundBody(session, runtime);
+        }
+
         // ---------------- モード・保存 ----------------
 
         /// <summary>作業モードを切り替える（Tab）。新しいモードを通知する。操作できなければ null。</summary>
@@ -151,6 +185,21 @@ namespace Dennokoworks.DenAni.Editor.UI
             Notify(runtime, new ValidationIssue(ValidationSeverity.Info, "workMode.changed", "workMode.changed", name));
             runtime?.RequestSample();
             return mode;
+        }
+
+        /// <summary>
+        /// ブロッキングの階段表示（キーの間を補間せず前のキーのまま表示する）を切り替える。ユーザー設定にも覚える（次のセッションの初期値）。
+        /// 新しい値を通知する。操作できなければ null。
+        /// </summary>
+        public static bool? ToggleStepInBlocking(EditSession session, SessionRuntime runtime)
+        {
+            if (!CanRun(session, runtime)) return null;
+            bool value = !session.Viewport.StepInBlocking;
+            session.Viewport.SetStepInBlocking(value);
+            DenAniUserPrefs.StepInBlocking = value;
+            Notify(runtime, new ValidationIssue(ValidationSeverity.Info, value ? "ui.status.stepOn" : "ui.status.stepOff", value ? "ui.status.stepOn" : "ui.status.stepOff"));
+            runtime?.RequestSample();
+            return value;
         }
 
         /// <summary>保存する（Ctrl+S。DenAni ウィンドウの文脈だけ）。操作できなければ null。</summary>

@@ -55,7 +55,7 @@ namespace Dennokoworks.DenAni.Editor.UI.Panels
                             if (BackupOperations.RestoreToTarget(runtime, e, out string error)) context.Notify(UiText.Get("ui.backup.restored"));
                             else context.Notify(L10n.Get(error));
                             Refresh();
-                        }) { text = UiText.Get("ui.backup.restore") },
+                        }) { text = UiText.Get("ui.backup.restore"), tooltip = UiText.Get("ui.backup.restore.tooltip") },
                         new Button(() =>
                         {
                             string name = string.IsNullOrEmpty(e.ClipName) ? "Backup" : e.ClipName + "_backup";
@@ -67,19 +67,19 @@ namespace Dennokoworks.DenAni.Editor.UI.Panels
                                 Debug.LogException(ex);
                                 context.Notify(ex.Message);
                             }
-                        }) { text = UiText.Get("ui.backup.extract") },
+                        }) { text = UiText.Get("ui.backup.extract"), tooltip = UiText.Get("ui.backup.extract.tooltip") },
                         new Button(() =>
                         {
                             if (!EditorUtility.DisplayDialog(UiText.Get("ui.backup.delete"), UiText.Get("ui.backup.confirmDelete"),
                                     L10n.Get("dialog.ok"), L10n.Get("dialog.cancel"))) return;
                             runtime.Backup.Delete(e);
                             Refresh();
-                        }) { text = UiText.Get("ui.backup.delete") }));
+                        }) { text = UiText.Get("ui.backup.delete"), tooltip = UiText.Get("ui.backup.delete.tooltip") }));
                     box.tooltip = Path.GetFileName(e.FilePath);
                     list.Add(box);
                 }
             }
-            root.Add(new Button(Refresh) { text = UiText.Get("ui.backup.refresh") });
+            root.Add(new Button(Refresh) { text = UiText.Get("ui.backup.refresh"), tooltip = UiText.Get("ui.backup.refresh.tooltip") });
             root.Add(list);
             Refresh();
             return root;

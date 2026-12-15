@@ -43,12 +43,12 @@ namespace Dennokoworks.DenAni.Editor.UI.Panels
                 root.Add(new HelpBox(L10n.Get("export.noProfile"), HelpBoxMessageType.Warning));
                 return root;
             }
-            var profile = new DropdownField(UiText.Get("ui.export.profile"), names, 0);
+            var profile = new DropdownField(UiText.Get("ui.export.profile"), names, 0) { tooltip = UiText.Get("ui.export.profile.tooltip") };
             root.Add(profile);
 
             string targetPath = session.TargetAssetPath;
             string defaultFolder = string.IsNullOrEmpty(targetPath) ? "Assets" : Path.GetDirectoryName(targetPath)?.Replace('\\', '/');
-            var folder = new TextField(UiText.Get("ui.export.folder")) { value = defaultFolder };
+            var folder = new TextField(UiText.Get("ui.export.folder")) { value = defaultFolder, tooltip = UiText.Get("ui.export.folder.tooltip") };
             var browse = new Button(() =>
             {
                 string abs = EditorUtility.OpenFolderPanel(UiText.Get("ui.export.folder"), folder.value, string.Empty);
@@ -56,12 +56,12 @@ namespace Dennokoworks.DenAni.Editor.UI.Panels
                 string project = Path.GetFullPath(Path.Combine(Application.dataPath, "..")).Replace('\\', '/');
                 abs = abs.Replace('\\', '/');
                 if (abs.StartsWith(project + "/", StringComparison.OrdinalIgnoreCase)) folder.value = abs.Substring(project.Length + 1);
-            }) { text = UiText.Get("ui.export.browse") };
+            }) { text = UiText.Get("ui.export.browse"), tooltip = UiText.Get("ui.export.browse.tooltip") };
             folder.style.flexGrow = 1;
             root.Add(PanelUtil.Row(folder, browse));
-            var baseName = new TextField(UiText.Get("ui.export.baseName")) { value = session.TargetClip != null ? session.TargetClip.name : session.Document.Name };
+            var baseName = new TextField(UiText.Get("ui.export.baseName")) { value = session.TargetClip != null ? session.TargetClip.name : session.Document.Name, tooltip = UiText.Get("ui.export.baseName.tooltip") };
             root.Add(baseName);
-            var excludeForeign = new Toggle(UiText.Get("ui.export.excludeForeign")) { value = true };
+            var excludeForeign = new Toggle(UiText.Get("ui.export.excludeForeign")) { value = true, tooltip = UiText.Get("ui.export.excludeForeign.tooltip") };
             root.Add(excludeForeign);
 
             var output = new VisualElement();
@@ -88,7 +88,7 @@ namespace Dennokoworks.DenAni.Editor.UI.Panels
                     output.Add(new Label(UiText.Format("ui.export.done", result.WrittenPaths.Count)));
                     foreach (var p in result.WrittenPaths) output.Add(new Label("  " + p));
                 }
-            }) { text = UiText.Get("ui.export.run") });
+            }) { text = UiText.Get("ui.export.run"), tooltip = UiText.Get("ui.export.run.tooltip") });
             root.Add(output);
             return root;
         }

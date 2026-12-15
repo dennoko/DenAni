@@ -13,7 +13,7 @@ using UnityEngine.UIElements;
 namespace Dennokoworks.DenAni.Editor.UI.Panels
 {
     /// <summary>
-    /// IK のパネル（P1-IK-01〜08）: Scene ビューの IK ツールの切り替えと設定、区間ピン留めベイク。
+    /// IK のパネル（P1-IK-01〜08）: Scene ビューのポーズツール（IK を含む）の切り替えと IK の設定、区間ピン留めベイク。
     /// </summary>
     [DenAniExtension("denani.panel.ik", Order = 10)]
     public sealed class IkPanel : IPanelProvider, IPanelCategory
@@ -52,20 +52,20 @@ namespace Dennokoworks.DenAni.Editor.UI.Panels
             root.Add(BoolField("ui.ik.pinFeet", settings.PinFeet, v => settings.PinFeet = v));
             root.Add(BoolField("ui.ik.pinHands", settings.PinHands, v => settings.PinHands = v));
             root.Add(BoolField("ui.ik.lookAtEyes", settings.LookAtEyes, v => settings.LookAtEyes = v));
-            var swivel = new EnumField(UiText.Get("ui.ik.swivel"), settings.Swivel);
+            var swivel = new EnumField(UiText.Get("ui.ik.swivel"), settings.Swivel) { tooltip = UiText.Get("ui.ik.swivel.tooltip") };
             swivel.RegisterValueChangedCallback(e => settings.Swivel = (SwivelMode)e.newValue);
             root.Add(swivel);
-            var distance = new FloatField(UiText.Get("ui.ik.lookAtDistance")) { value = settings.LookAtDistance };
+            var distance = new FloatField(UiText.Get("ui.ik.lookAtDistance")) { value = settings.LookAtDistance, tooltip = UiText.Get("ui.ik.lookAtDistance.tooltip") };
             distance.RegisterValueChangedCallback(e => settings.LookAtDistance = Math.Max(0.05f, e.newValue));
             root.Add(distance);
 
             // 区間ピン留めベイク
             root.Add(PanelUtil.Header(UiText.Get("ui.ik.bake")));
             int length = session.Document.LengthFrames;
-            var start = new IntegerField(UiText.Get("ui.ik.bake.start")) { value = 0 };
-            var end = new IntegerField(UiText.Get("ui.ik.bake.end")) { value = length };
-            var reference = new IntegerField(UiText.Get("ui.ik.bake.reference")) { value = context.CurrentFrame };
-            var step = new IntegerField(UiText.Get("ui.ik.bake.step")) { value = 1 };
+            var start = new IntegerField(UiText.Get("ui.ik.bake.start")) { value = 0, tooltip = UiText.Get("ui.ik.bake.start.tooltip") };
+            var end = new IntegerField(UiText.Get("ui.ik.bake.end")) { value = length, tooltip = UiText.Get("ui.ik.bake.end.tooltip") };
+            var reference = new IntegerField(UiText.Get("ui.ik.bake.reference")) { value = context.CurrentFrame, tooltip = UiText.Get("ui.ik.bake.reference.tooltip") };
+            var step = new IntegerField(UiText.Get("ui.ik.bake.step")) { value = 1, tooltip = UiText.Get("ui.ik.bake.step.tooltip") };
             root.Add(start);
             root.Add(end);
             root.Add(reference);
