@@ -2,7 +2,7 @@
 
 - 関連文書: `Docs/Impl/requirements.md`（要件 ID は同書を参照）
 - 元資料: `Docs/Impl/VRC向けアニメーション拡張設計調査.docx`
-- 版: 0.2（2026-12-12。設計レビューを反映。変更点は §21）
+- 版: 0.4（2026-12-14。v0.2: 設計レビューを反映。v0.3: 実装との差分を反映。v0.4: UI/UX 改善（`UI_UX_PLAN.md`、R1〜R3）を §11 に反映。変更点は §21）
 
 ---
 
@@ -733,21 +733,52 @@ public interface ITrackPresenter       { bool CanPresent(ChannelId ch, TrackGrou
 - 登録は `TypeCache.GetTypesDerivedFrom<T>()` と `[DenAniExtension]` 属性で行う。Phase 1 の標準パネル（ポーズ、IK、プロパティ / BlendShape、VRC、履歴、バックアップ）も同じ契約で実装し、特別扱いしない。
 - `PanelContext` / `ToolContext` は、`EditSession` の読み取り用ビュー、`CommandBus`、`IChannelOverrideSink`、`OperationRunner`、ローカライズを渡す。パネルとツールはドキュメントを直接変更できない。
 
+**パネルのグループ（v0.4、UI_UX_PLAN.md §4.7、§8）**
+
+右パネルは工程順のグループに分ける。既存の実装を壊さないよう、`IPanelProvider` は変えずに、任意で実装するインターフェースを足した。
+
+```csharp
+public enum PanelCategory { Create = 0, Refine = 1, Output = 2, Utility = 3 }
+public interface IPanelCategory { PanelCategory Category { get; } }   // 実装しなければ Refine
+public interface IEmbeddedPanel { string HostPanelId { get; } }       // ほかのパネルのタブの中に並べる
+```
+
+| `PanelCategory` | 表示名（ja / en） | 標準のパネル |
+|---|---|---|
+| `Create` | 作る / Create | ポーズ、IK、表情（BlendShape） |
+| `Refine` | 整える / Adjust | キー削減、レイヤー、オニオンスキン、Foot IK、全身 IK（`IPanelCategory` の無いパネルもここ） |
+| `Output` | 出力 / Output | 検査（検証。VRC チェックは `IEmbeddedPanel` で同じタブに入る）、書き出し、再生確認 |
+| `Utility` | — | 履歴、バックアップ。タブには出さず、ツールバーの ⋮ から開く |
+
+- グループとタブへの振り分けは `PanelTabs`（UI、純粋な規則）が行う。埋め込み先のパネルが同じグループで使えないときは、埋め込みのパネルが自分のタブを持つ。
+- グループの表示名は `ui.group.<PanelCategory>`。`Refine` グループの英語名は、作業モードの Refine と区別するため Adjust にした。`Output` は v0.3 の計画では「仕上げ」だったが、作業モードの「仕上げ」と重なるため R3 で「出力」に改めた。
+- タブのツールチップは `<TitleKey>.tooltip`（無ければ題名）。
+
 ### 11.2 ウィンドウの構成
 
+v0.4（R2b、R3）の構成。セッションが無いときは開始画面（`TargetSelectView`）を出す。
+
 ```
-┌ Toolbar（IToolbarItemProvider）──────────────────────────────────────────┐
-│ [Avatar ▼][Clip ▼] 保存 別名保存 [自動保存 ●] [オートキー ○] VRC書き出し  ↶ ↷  言語   │
-├──────────────┬───────────────────────────────────────┬─────────────────┤
-│ TrackTree     │ Ruler / 再生ヘッド / 範囲 / マーカー          │ 右パネル             │
-│ (TreeView,    ├───────────────────────────────────────┤ (IPanelProvider:    │
-│  仮想化)       │ Dopesheet（generateVisualContent）        │  Placement=Right)   │
-│               ├───────────────────────────────────────┤                     │
-│               │ CurveView（分割表示・切替）                │                     │
-├──────────────┴───────────────────────────────────────┴─────────────────┤
-│ Transport                                                │ StatusBar               │
-└──────────────────────────────────────────────────────────────────────────┘
+┌ Toolbar ───────────────────────────────────────────────────────────────────────┐
+│ [クリップ名] ●保存の状態 │ [ブロッキング | 仕上げ] [オートキー] │ ↶ ↷ │ （右寄せ）[拡張の項目] [保存][▼][⋮] │
+├──────────────┬───────────────────────────────────────┬──────────────────────┤
+│ TrackTree     │ Ruler / 再生ヘッド / 範囲 / マーカー          │ [作る | 整える | 出力]      │
+│ （まとめ行、    ├───────────────────────────────────────┤  ↑ グループ（PanelCategory） │
+│  グループ、     │ Dopesheet（まとめ行の ◆ でポーズの列を移動）  │ [ポーズ][IK][表情] ← タブ    │
+│  トラック）     ├───────────────────────────────────────┤ ┌ ポーズタブ ──────────┐ │
+│               │ CurveView（▸ / ▾ で開閉。既定は作業モード）  │ │ 全身図（幅に合わせて縮小）│ │
+│               │                                       │ │ 選んだボーンのスライダー │ │
+│               │                                       │ │ よく使う操作 / 指 / 詳細 │ │
+├──────────────┴───────────────────────────────────────┴──────────────────────┤
+│ Transport（アイコン + ツールチップ。キー登録 ▼）  │ StatusBar（状態に応じた次の操作のヒント）       │
+└────────────────────────────────────────────────────────────────────────────────┘
+⋮ メニュー: 履歴、バックアップ（Utility のパネル）、言語、閉じる
 ```
+
+- 作業モード（§11.4）はツールバーのセグメントと `Tab` で切り替える。ブロッキングではトラックを畳み、カーブビューを閉じる。仕上げでは開く（`WorkModeViewRules`。手で開閉したら、次の切り替えまではそれを優先する）。
+- 右パネルの最小幅は 220px。全身図（右手 68 + 全身 150 + 左手 68 + 余白 ≈ 298px）は、幅が足りなければ正規化座標のまま縮める（`BodyMapLayout.ComputeScale`、下限 0.6 倍。点の直径は 0.75 倍まで）。
+- ステータスバーのヒントは `StatusHints`（純粋な規則）が状態から選ぶ（例: 「未登録の変更 3 件: K でキー登録、Esc で破棄」）。タイムラインが空なら空の状態のガイドを出す。
+- 開始画面は 2 つの主ボタン（「新しいクリップで始める」「クリップを開く」）と、閉じた「詳細設定」（編集のしかた、保存先）。アバターは Hierarchy の選択から自動で入る。決まりごとは `StartScreenRules`（純粋な関数）。
 
 ### 11.3 タイムラインの描画
 
@@ -758,17 +789,64 @@ public interface ITrackPresenter       { bool CanPresent(ChannelId ch, TrackGrou
 
 ### 11.4 Scene ビュー
 
-- `ISceneTool` の切替は Overlays API（`ToolbarOverlay`）で行う。Phase 1 の標準ツールは、選択、FK、IK。P2 の FBIK、P3 のカメラは Features から追加される。
+- `ISceneTool` の切替は Overlays API で行う。**v0.4: 標準ツールは「ポーズツール」（`PoseTool`、ID `denani.tool.pose`）1 つ**で、選択・FK・IK を兼ねる。旧 `SelectTool` / `FkTool` / `IkTool` は登録を外し、`PoseTool` の内部部品にした（`IkTool.ToolId` は互換のため `PoseTool.ToolId` を指す）。P2 の全身 IK（`FbikTool`）、P3 のカメラは Features から別ツールとして追加され、オーバーレイ「DenAni」の「その他のツール」に並ぶ。
 - 選択は `ViewportState.Selection`（DenAni 独自）で管理し、Unity の `Selection` とは同期しない（U-04）。選択が変わったらタイムラインを該当行までスクロールしてハイライトする（P1-TL-07）。
+
+**ポーズツール**（R2a）
+
+- 当たり判定は Unity の `nearestControl` を使わず、MouseDown で先に判定して `Use` する（`PoseToolMath.Pick`。優先順位は IK エフェクタ > 詳細のハンドル > ボーンの点）。点に当たらなければ、ハンドル（リング、矢印）と Unity の選択に渡す。
+- ボーンの点をクリックすると選択して回転リングを出し、4px を超えてドラッグするとトラックボール回転（0.5 度/px）。手首・足首の立方体はカメラに平行な平面上の IK ドラッグ。ポール、注視点、腰の輪は `Alt`、「詳細ハンドル」、選択中のときだけ出す。
+- 右クリック（リセット、反対側へ反転コピー、部位の選択、キーの削除、コピー / 貼り付け）とダブルクリック（部位の選択）のロジックは `PoseToolActions` にある。
+- ボーンの状態の色は `UiColors.ForBone` と `BoneStateQuery` で、ウィンドウの全身図と共通にする（未登録の変更 = 赤 > 選択 = 橙 > キーあり = 黄 > ロック = 灰 > 通常）。
+- **`SceneDragState`**（静的）: Scene のドラッグ（FK、IK、全身 IK、HUD の中割り）は `Begin(owner, cancel)` / `End(owner)` で登録する。`Esc` のショートカットは `CancelActive()` で、ドラッグだけを先に取り消す。
+- **Copy / Paste の横取り**: `Ctrl+C` / `Ctrl+V` は Shortcut Manager ではなく、Scene ビューの GUI イベント（`ValidateCommand` / `ExecuteCommand` の Copy / Paste）で捕まえる。DenAni のボーンを選んでいるときだけ `Use` し、それ以外は Unity（GameObject のコピーや複製）に任せる。
+- セッションが始まると `SceneToolHost` がポーズツールを有効にし、アバターを画面に収める（`AutoActivateOnSessionStart`）。
+
+**タイムライン HUD**（R2a）
+
+- `SceneTimelineHud`（`Overlay`、`ICreateHorizontalToolbar`）を Scene ビューの下端に既定で置く。中身は `SceneHudView`: 先頭 / 前のキー / 1 フレーム戻る / 再生 / 1 フレーム進む / 次のキー / 末尾 / 中間へ、スクラブバー（◆ と再生ヘッド）、フレーム、キー登録（未登録の件数）、作業モードのセグメント。仕上げモードでキーとキーの間にいるときだけ、2 段目に中割りのスライダーを出す。
+- 位置の計算（`SceneHudMath`）は純粋な関数。◆ の対象は `KeyNavigation.ResolveTargetTracks`（ブロッキングは全体、仕上げは選んだボーンのトラック）。
+
+**作業モードとステップ評価**（R1）
+
+- `ViewportState.WorkMode`（`Blocking` / `Refine`）はセッション内の表示状態で、ドキュメントは変えない。`IsStepEvaluation` はブロッキングのとき true。新しいセッションの既定は Preferences（`DenAniUserPrefs.DefaultWorkMode`）。
+- ステップ評価: ブロッキングでは、キーの間は前のキーの値のまま（階段）にする。プレビュー（`SessionRuntime` がクリップを組み立てるとき）と編集の基準の両方で同じ評価を使い、表示と編集がずれないようにする。
+- **パネルやツールが今の値を読むときは `session.CreateSampler()`**（`PanelContext.CreateSampler()`、`ToolContext.CreateSampler()` も同じ）を使う。作業モードに合った `DocumentChannelSampler` が返る。データの操作（区間ピン留めベイクなど）は通常の評価のまま（`CreateSampler(false)`）。
+- キー登録の範囲（`KeyScope`）: `K` は作業モードで決める（ブロッキングの Humanoid は全身、仕上げは変更分 → 選択 → 全身）。`Shift+K` は全身。
 
 ### 11.5 ショートカットと Undo の捕捉
 
-- ウィンドウ文脈: `[Shortcut("DenAni/Undo", typeof(DenAniWindow), KeyCode.Z, ShortcutModifiers.Action)]` など。
-- Scene ビュー: `IShortcutToolContext` を実装した `DenAniSceneContext` を `ShortcutManager.RegisterContext` で登録する。セッションが Active で、DenAni のツールが選ばれていて、Scene ビューにフォーカスがあるときだけ有効にする（PoC-4）。
+v0.4 の実装（`DenAniShortcuts`、Editor.UI）:
+
+- **登録の仕方**: `[Shortcut(id, typeof(SceneView), KeyCode…)]` と `[Shortcut(id, typeof(DenAniWindow), KeyCode…)]` の両方の文脈に登録する。ID は `DenAni/Scene/…` と `DenAni/Window/…`（`DenAniShortcuts.SceneIds` / `WindowIds`）。Unity 2022.3 では `IShortcutToolContext` と `ShortcutManager.RegisterContext` が公開されていないため、計画の `DenAniSceneContext` は作らなかった（§21 v0.3）。
+- **編集の操作**は共通の入口 `EditActions`（静的）に渡す。どれも `CanRun(session, runtime)`（セッションが Active）でなければ何もしない。
+
+| 操作 | 既定のキー | 文脈 |
+|---|---|---|
+| キー登録 / 全身のキー登録 | `K` / `Shift+K` | Scene、ウィンドウ |
+| 取り消し / 未登録の変更の破棄 | `Esc`（ドラッグの取り消し → Interaction 層の取り消し → Undo できる破棄 の順） | Scene、ウィンドウ |
+| 再生 / 停止 | `Space` | Scene、ウィンドウ |
+| 前後のフレーム | `,` / `.` | Scene、ウィンドウ |
+| 前後のキー | `Alt+,` / `Alt+.` | Scene、ウィンドウ |
+| キーの中間フレームへ | `/` | Scene、ウィンドウ |
+| ミラー | `M` | Scene、ウィンドウ |
+| 作業モードの切り替え | `Tab` | Scene、ウィンドウ |
+| 保存 | `Ctrl+S` | **ウィンドウだけ**（Scene のシーン保存を奪わない） |
+| Undo / Redo | `Ctrl+Z` / `Ctrl+Y`（`Ctrl+Shift+Z`） | ウィンドウでは常に DenAni の履歴。Scene では DenAni のツールが有効なとき（`SceneToolHost.IsDenAniContextActive`）だけ DenAni の履歴、それ以外は Unity の Undo へ渡す |
+| ポーズのコピー / 貼り付け | `Ctrl+C` / `Ctrl+V` | Shortcut Manager ではなく Scene の Copy / Paste コマンド（§11.4）。ボーンを選んでいるときだけ |
+
+- Scene の文脈のショートカットは、セッションが無くても（何もしないまま）キーを消費する。Unity の既定との衝突は Unity 上での確認項目（UI_UX_PLAN.md §10）。
 
 ### 11.6 ローカライズ
 
-`L10n.Get(key)` は、現在の言語 → もう一方の言語 → キーそのもの、の順にフォールバックする。表は `Localization/{ja,en}.json` で、GUID で解決する。言語を変えたら `L10n.Changed` を発行し、再起動せずに切り替える。
+`L10n.Get(key)` は、現在の言語 → もう一方の言語 → キーそのもの、の順にフォールバックする。表は C# の静的な表（`L10nTable`、§21 v0.3）と、各アセンブリの登録（UI は `UiText`、Features は `FeaturesL10n`、VRC は `VrcL10n`）。言語を変えたら `L10n.Changed` を発行し、再起動せずに切り替える。
+
+v0.4（R3）:
+
+- UI の文字列は `UiText` に集めた（Scene の文字列 `ui.scene.*` も含む。`SceneUiText` は互換のために残した入口）。設定ページの文字列は `L10nTable` に置いた。
+- ツールチップのキーは `<元のキー>.tooltip`。書式は「何をするか。補足（ショートカット: X）」。
+- **用語集**: `glossary.<用語>`（`L10nTable`。Core の設定ページからも使うため）。関係するツールチップの後ろに `L10n.WithTerms` / `L10n.GetWithTerms` で足す。用語の一覧は `UiText.GlossaryTerms`。
+- `L10n.TryGetEntry(key, out ja, out en)`（フォールバックなし）で、ja と en がそろっていることと、書式の `{n}` が一致することをテストで確かめる。
 
 ---
 
@@ -1032,4 +1110,17 @@ NFR-TEST-03 の組み合わせを、リリースの前に手動で回す。
 | VRC チェックのパネルは `Editor.VRC` ではなく Features に置き、検証器が登録されているとき（SDK があるとき）だけ表示する | VRC の asmdef は UI を参照しないため | Handoff/WP5b.md |
 | `OperationResult` に公開のファクトリを追加し、`FeatureOperationResult` はその薄いアダプタにした | 結果の型を 1 つにそろえるため | Handoff/WP5b.md |
 
-各作業単位の詳しい逸脱は `Docs/Impl/Handoff/WP<n>.md` を参照。
+### v0.4（UI/UX 改善 R1〜R3 の反映）
+
+| 差分 | 理由 | 反映先 |
+|---|---|---|
+| 標準の Scene ツールを `PoseTool` 1 つにし、選択・FK・IK を内部部品にした | 作業フロー（UI_UX_PLAN.md §4.1）。ツールの切り替えをなくすため | §11.4、Handoff/R2a.md |
+| 右パネルのグループ（`IPanelCategory`、`IEmbeddedPanel`、`PanelCategory`）を足した | `IPanelProvider` を変えずに、工程順のグループに分けるため | §11.1、Handoff/R2b.md |
+| 作業モードとステップ評価（`ViewportState.WorkMode`、`session.CreateSampler()`） | ブロッキングで表示と編集の基準をそろえるため | §11.4、Handoff/R1.md |
+| ショートカットを `DenAniShortcuts` で Scene とウィンドウの両方に登録し、`Ctrl+S` はウィンドウだけにした | Scene でシーンの保存を奪わないため | §11.5、Handoff/R1.md |
+| `Ctrl+C` / `Ctrl+V` を Scene の Copy / Paste コマンドで横取りする | Unity では Copy / Paste が Shortcut Manager を通らないため | §11.4、Handoff/R2a.md |
+| グループ「仕上げ」（Output）を「出力」に改名し、`Refine` グループの英語名を Adjust にした | 作業モードの「仕上げ」（Refine）と名前が重なるため | §11.1、Handoff/R3.md |
+| 用語集を `glossary.*` として Core の `L10nTable` に置いた（計画は UI のツールチップ） | Core の設定ページ（Preferences）のツールチップからも使うため | §11.6、Handoff/R3.md |
+| `SceneUiText` と設定ページの文字列を `UiText` / `L10nTable` に統合した（キー名は変えていない） | 文字列の置き場所を 1 つにし、ja / en の検査を 1 か所でするため | §11.6、Handoff/R3.md |
+
+各作業単位の詳しい逸脱は `Docs/Impl/Handoff/WP<n>.md` と `Docs/Impl/Handoff/R<n>.md` を参照。

@@ -64,7 +64,7 @@ python BuildCheck~/buildcheck.py --tag <自分の作業単位名>-novrc --no-vrc
 
 依存関係: WP1 → (WP2 ∥ WP3) → (WP4 ∥ WP5a) → WP5b
 
-状態（2026-12-13）: WP1〜WP5b すべて実装済み。Unity 外のビルド確認（VRC SDK あり・なし）は通過。テストは Unity 上で未実行。各 WP の詳細と Unity での確認項目は `Docs/Impl/Handoff/WP<n>.md` を参照。
+状態（2026-12-14）: WP1〜WP5b すべて実装済み。UI/UX 改善（`UI_UX_PLAN.md` の UX1〜UX6。実装の段 R1、R2a、R2b、R3）も実装済み。Unity 外のビルド確認（VRC SDK あり・なし）は通過。テストは Unity 上で未実行。各 WP の詳細は `Docs/Impl/Handoff/WP<n>.md` と `Docs/Impl/Handoff/R<n>.md` を、Unity での確認項目は各ハンドオフと `UI_UX_PLAN.md` §10（UI/UX 改善の分をまとめたもの）を参照。
 
 > WP5 は 2 つに分けた。WP5a は Phase 2 の機能と VRC モジュールのロジック（UI なし）で、WP4 と並行して進める。WP5b は WP4 の UI 拡張契約を使って、WP5a の機能にパネル、Scene ツール、オーバーレイを付ける。
 
