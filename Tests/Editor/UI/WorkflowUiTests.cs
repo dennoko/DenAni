@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -38,6 +38,8 @@ namespace Dennokoworks.DenAni.Tests.UI
             ("Middle Frame", KeyCode.Slash, ShortcutModifiers.None),
             ("Mirror Pose", KeyCode.M, ShortcutModifiers.None),
             ("Toggle Work Mode", KeyCode.Tab, ShortcutModifiers.None),
+            ("Ground (Selected Foot or Body)", KeyCode.G, ShortcutModifiers.None),
+            ("Ground the Body", KeyCode.G, ShortcutModifiers.Shift),
         };
 
         [Test]
@@ -227,6 +229,40 @@ namespace Dennokoworks.DenAni.Tests.UI
         }
 
         [Test]
+        public void ToggleStepInBlocking_SwitchesTheEvaluation_AndRemembersIt()
+        {
+            var runtime = Begin(out _);
+            var session = runtime.Session;
+            Editor.Core.Settings.DenAniUserPrefs.Store = new Editor.Core.Settings.MemoryPrefsStore();
+            try
+            {
+                session.Viewport.SetWorkMode(WorkMode.Blocking);
+                Assert.IsFalse(session.Viewport.IsStepEvaluation, "blocking interpolates by default");
+                Assert.AreEqual(true, EditActions.ToggleStepInBlocking(session, runtime));
+                Assert.IsTrue(session.Viewport.IsStepEvaluation);
+                Assert.IsTrue(Editor.Core.Settings.DenAniUserPrefs.StepInBlocking, "remembered for new sessions");
+                Assert.AreEqual(false, EditActions.ToggleStepInBlocking(session, runtime));
+                Assert.IsFalse(session.Viewport.IsStepEvaluation);
+                Assert.IsFalse(Editor.Core.Settings.DenAniUserPrefs.StepInBlocking);
+            }
+            finally
+            {
+                Editor.Core.Settings.DenAniUserPrefs.Store = null;
+            }
+        }
+
+        [Test]
+        public void Ground_OnAGenericAvatar_ReportsInsteadOfThrowing()
+        {
+            var runtime = Begin(out _);
+            var session = runtime.Session;
+            var result = EditActions.Ground(session, runtime);
+            Assert.IsNotNull(result);
+            Assert.IsFalse(result.Success);
+            Assert.IsNotNull(EditActions.GroundBody(session, runtime));
+        }
+
+        [Test]
         public void Actions_DoNothingWhenTheSessionIsNotActive()
         {
             var runtime = Begin(out _);
@@ -237,6 +273,8 @@ namespace Dennokoworks.DenAni.Tests.UI
             Assert.IsNull(EditActions.Key(session, runtime));
             Assert.IsFalse(EditActions.StepFrame(session, runtime, 1));
             Assert.IsNull(EditActions.ToggleWorkMode(session, runtime));
+            Assert.IsNull(EditActions.ToggleStepInBlocking(session, runtime));
+            Assert.IsNull(EditActions.Ground(session, runtime));
             Assert.IsNull(EditActions.Save(session, runtime));
         }
 
