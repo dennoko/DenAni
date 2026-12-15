@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -189,12 +189,26 @@ namespace Dennokoworks.DenAni.Tests.Core
         {
             var session = new EditSession(null, m_Doc, null, null, EditTargetMode.Direct);
             session.Viewport.SetWorkMode(WorkMode.Blocking);
+            session.Viewport.SetStepInBlocking(true);
             session.Viewport.Time.SetFrame(30);
             var result = KeyPoseOperation.Run(session);
             Assert.IsTrue(result.Executed, result.ErrorKey);
             Assert.AreEqual(1, session.History.Count);
             Assert.AreEqual(0.1f, m_Arm.Curve[m_Arm.Curve.FindKeyIndex(T(30))].Value, 1e-6f, "keyed with what the step preview shows");
             Assert.Less(m_Prop.Curve.FindKeyIndex(T(30)), 0, "unchanged generic tracks are not keyed in blocking");
+        }
+
+        [Test]
+        public void Run_Blocking_Interpolated_UsesTheInterpolatedValue()
+        {
+            var session = new EditSession(null, m_Doc, null, null, EditTargetMode.Direct);
+            session.Viewport.SetWorkMode(WorkMode.Blocking);
+            Assert.IsFalse(session.Viewport.IsStepEvaluation, "blocking interpolates by default");
+            session.Viewport.Time.SetFrame(30);
+            float expected = m_Arm.Curve.Evaluate(T(30));
+            var result = KeyPoseOperation.Run(session);
+            Assert.IsTrue(result.Executed, result.ErrorKey);
+            Assert.AreEqual(expected, m_Arm.Curve[m_Arm.Curve.FindKeyIndex(T(30))].Value, 1e-5f, "keyed with what the interpolated preview shows");
         }
     }
 
@@ -622,6 +636,7 @@ namespace Dennokoworks.DenAni.Tests.Core
             var runtime = Begin(CreateGenericAvatar(), PropDocument());
             runtime.Tick();
             runtime.Session.Viewport.SetWorkMode(WorkMode.Blocking);
+            runtime.Session.Viewport.SetStepInBlocking(true);
             Assert.IsTrue(runtime.Session.Viewport.IsStepEvaluation);
             Assert.IsInstanceOf<DocumentChannelSampler>(runtime.Session.CreateSampler());
             Assert.IsTrue(((DocumentChannelSampler)runtime.Session.CreateSampler()).Step);
@@ -636,6 +651,7 @@ namespace Dennokoworks.DenAni.Tests.Core
             var session = runtime.Session;
             var ch = Pos(GenericAvatar.PropPath, 'x');
             session.Viewport.SetWorkMode(WorkMode.Blocking);
+            session.Viewport.SetStepInBlocking(true);
             foreach (int frame in new[] { 0, 1, 30, 59, 60 })
             {
                 session.Viewport.Time.SetFrame(frame);
@@ -646,6 +662,13 @@ namespace Dennokoworks.DenAni.Tests.Core
             session.Viewport.Time.SetFrame(30);
             runtime.Tick();
             Assert.AreEqual(2f, avatar.Prop.localPosition.x, 1e-4f, "blocking holds the previous key");
+
+            session.Viewport.SetStepInBlocking(false);
+            runtime.Tick();
+            Assert.AreEqual(session.Document.Tracks[0].Curve.Evaluate(T(30)), avatar.Prop.localPosition.x, 1e-3f, "turning stepped off interpolates in blocking");
+            session.Viewport.SetStepInBlocking(true);
+            runtime.Tick();
+            Assert.AreEqual(2f, avatar.Prop.localPosition.x, 1e-4f);
 
             session.Viewport.SetWorkMode(WorkMode.Refine);
             runtime.Tick();

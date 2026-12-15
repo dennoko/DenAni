@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -21,6 +21,7 @@ using NUnit.Framework;
 using UnityEditor;
 using UnityEngine;
 using static Dennokoworks.DenAni.Tests.Core.CoreTestUtil;
+using DenAniWindow = Dennokoworks.DenAni.Editor.UI.Window.DenAniWindow;
 
 namespace Dennokoworks.DenAni.Tests.Core
 {
@@ -712,6 +713,13 @@ namespace Dennokoworks.DenAni.Tests.Core
                 result = SessionService.Start(new SessionStartRequest { Avatar = avatar.Root, Clip = clip, Mode = EditTargetMode.Direct, Options = Options(), WorkMode = WorkMode.Refine });
                 Assert.IsTrue(result.Success, result.ErrorKey);
                 Assert.AreEqual(WorkMode.Refine, result.Session.Viewport.WorkMode);
+                Assert.IsFalse(result.Session.Viewport.StepInBlocking, "blocking interpolates by default");
+                Assert.IsTrue(SessionService.Close());
+
+                DenAniUserPrefs.StepInBlocking = true;
+                result = SessionService.Start(new SessionStartRequest { Avatar = avatar.Root, Clip = clip, Mode = EditTargetMode.Direct, Options = Options() });
+                Assert.IsTrue(result.Success, result.ErrorKey);
+                Assert.IsTrue(result.Session.Viewport.StepInBlocking, "the stepped option comes from the user preference");
             }
             finally
             {
@@ -752,6 +760,44 @@ namespace Dennokoworks.DenAni.Tests.Core
             Assert.IsTrue(result.Runtime.Save().Success);
             Assert.AreEqual(originalText, File.ReadAllText(BackupService.ToAbsolutePath(originalPath)));
             Assert.AreEqual(EditTargetMode.Derived, result.Session.TargetMode);
+        }
+
+        [Test]
+        public void ClosingTheWindow_EndsTheSessionItShowed()
+        {
+            var avatar = CreateGenericAvatar();
+            var result = SessionService.Start(new SessionStartRequest { Avatar = avatar.Root, Clip = PropClip("WindowClose"), Mode = EditTargetMode.Direct, Options = Options() });
+            Assert.IsTrue(result.Success, result.ErrorKey);
+            bool reopened = false;
+
+            // 対象の選択を出していたウィンドウや、今のセッション以外を出していたウィンドウ（テスト）では何もしない
+            Assert.IsFalse(DenAniWindow.EndSessionForClosedWindow(null, () => reopened = true));
+            var other = CreateGenericAvatar();
+            var otherSession = new EditSession(null, new ClipDocument(60f, 60), AvatarContext.Capture(other.Root), null, EditTargetMode.Direct);
+            Assert.IsFalse(DenAniWindow.EndSessionForClosedWindow(otherSession, () => reopened = true));
+            Assert.AreSame(result.Session, SessionService.Current);
+
+            Assert.IsTrue(DenAniWindow.EndSessionForClosedWindow(result.Session, () => reopened = true));
+            Assert.IsNull(SessionService.Current, "closing the tab ends the session");
+            Assert.IsFalse(reopened);
+        }
+
+        [Test]
+        public void ClosingTheWindow_Cancelled_KeepsTheSession_AndReopens()
+        {
+            var avatar = CreateGenericAvatar();
+            var options = Options();
+            options.Prompt = new FixedSessionPrompt(UnsavedChangesChoice.Cancel);
+            var result = SessionService.Start(new SessionStartRequest { Avatar = avatar.Root, Clip = PropClip("WindowCancel"), Mode = EditTargetMode.Direct, Options = options });
+            Assert.IsTrue(result.Success, result.ErrorKey);
+            var track = result.Session.Document.Tracks[0];
+            result.Session.Execute(SetKeysCommand.Create(result.Session.Document, track.Id, new[] { new Key(0f, 9f) }));
+            Assert.IsTrue(result.Session.IsDirty);
+
+            bool reopened = false;
+            Assert.IsFalse(DenAniWindow.EndSessionForClosedWindow(result.Session, () => reopened = true));
+            Assert.AreSame(result.Session, SessionService.Current, "cancelling the unsaved-changes dialog keeps the session");
+            Assert.IsTrue(reopened, "the window comes back so the session stays reachable");
         }
 
         [Test]

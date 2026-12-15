@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using Dennokoworks.DenAni.Model.Channels;
 using Dennokoworks.DenAni.Model.Commands;
@@ -181,14 +181,26 @@ namespace Dennokoworks.DenAni.Tests.Model
             Assert.IsTrue(v.SetWorkMode(WorkMode.Blocking));
             Assert.IsFalse(v.SetWorkMode(WorkMode.Blocking));
             Assert.AreEqual(1, raised);
+            Assert.IsFalse(v.StepInBlocking, "blocking interpolates by default");
+            Assert.IsFalse(v.IsStepEvaluation);
+            int stepRaised = 0;
+            v.StepInBlockingChanged += () => stepRaised++;
+            Assert.IsTrue(v.SetStepInBlocking(true));
+            Assert.IsFalse(v.SetStepInBlocking(true));
+            Assert.AreEqual(1, stepRaised);
+            Assert.AreEqual(1, raised, "the stepped option is not a work mode change");
             Assert.IsTrue(v.IsStepEvaluation);
             Assert.AreEqual(WorkMode.Refine, v.ToggleWorkMode());
             Assert.AreEqual(2, raised);
             Assert.Throws<ArgumentOutOfRangeException>(() => v.SetWorkMode((WorkMode)42));
 
+            Assert.IsFalse(v.IsStepEvaluation, "refine always interpolates, even with the stepped option on");
             v.SetWorkMode(WorkMode.Blocking);
+            Assert.IsTrue(v.IsStepEvaluation);
             var back = JsonUtility.FromJson<ViewportState>(JsonUtility.ToJson(v));
             Assert.AreEqual(WorkMode.Blocking, back.WorkMode, "kept across a domain reload (serialized with the session)");
+            Assert.IsTrue(back.StepInBlocking, "the stepped option is serialized too");
+            Assert.IsTrue(back.IsStepEvaluation);
         }
     }
 
