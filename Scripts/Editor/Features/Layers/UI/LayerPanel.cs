@@ -44,13 +44,13 @@ namespace Dennokoworks.DenAni.Editor.Features.Layers.UI
 
             // 追加
             root.Add(FeatureUi.Header("features.layers.add"));
-            var name = new TextField(L10n.Get("features.layers.name")) { value = L10n.Get("features.layers.defaultName") };
-            var mode = new EnumField(L10n.Get("features.layers.mode"), LayerBlendMode.Override);
+            var name = new TextField(L10n.Get("features.layers.name")) { value = L10n.Get("features.layers.defaultName"), tooltip = FeatureUi.TooltipOf("features.layers.name") };
+            var mode = new EnumField(L10n.Get("features.layers.mode"), LayerBlendMode.Override) { tooltip = FeatureUi.TooltipOf("features.layers.mode") };
             root.Add(name);
             root.Add(mode);
             root.Add(FeatureUi.Button("features.layers.addEmpty", () =>
                 FeatureUi.Run(context, LayerOperations.AddLayer(context.Document, name.value, (LayerBlendMode)mode.value))));
-            var clip = new ObjectField(L10n.Get("features.layers.clip")) { objectType = typeof(AnimationClip), allowSceneObjects = false };
+            var clip = new ObjectField(L10n.Get("features.layers.clip")) { objectType = typeof(AnimationClip), allowSceneObjects = false, tooltip = FeatureUi.TooltipOf("features.layers.clip") };
             root.Add(clip);
             root.Add(FeatureUi.Button("features.layers.addFromClip", () =>
             {
@@ -175,15 +175,15 @@ namespace Dennokoworks.DenAni.Editor.Features.Layers.UI
                 m_Title.style.unityFontStyleAndWeight = FontStyle.Bold;
                 Root.Add(m_Title);
 
-                m_Name = new TextField(L10n.Get("features.layers.name")) { isDelayed = true };
+                m_Name = new TextField(L10n.Get("features.layers.name")) { isDelayed = true, tooltip = FeatureUi.TooltipOf("features.layers.name") };
                 m_Name.RegisterValueChangedCallback(e => Run(LayerOperations.Rename(Doc, m_Id, e.newValue)));
                 Root.Add(m_Name);
 
-                m_Mode = new EnumField(L10n.Get("features.layers.mode"), LayerBlendMode.Override);
+                m_Mode = new EnumField(L10n.Get("features.layers.mode"), LayerBlendMode.Override) { tooltip = FeatureUi.TooltipOf("features.layers.mode") };
                 m_Mode.RegisterValueChangedCallback(e => Run(LayerOperations.SetMode(Doc, m_Id, (LayerBlendMode)e.newValue)));
                 Root.Add(m_Mode);
 
-                m_Weight = new Slider(L10n.Get("features.layers.weight"), 0f, 1f) { showInputField = true };
+                m_Weight = new Slider(L10n.Get("features.layers.weight"), 0f, 1f) { showInputField = true, tooltip = FeatureUi.TooltipOf("features.layers.weight") };
                 m_Weight.RegisterCallback<PointerDownEvent>(_ => { m_Dragging = true; m_WeightInteraction = NewInteraction(); }, TrickleDown.TrickleDown);
                 m_Weight.RegisterCallback<PointerUpEvent>(_ => EndDrag(), TrickleDown.TrickleDown);
                 m_Weight.RegisterCallback<PointerCaptureOutEvent>(_ => EndDrag(), TrickleDown.TrickleDown);
@@ -194,13 +194,13 @@ namespace Dennokoworks.DenAni.Editor.Features.Layers.UI
                 });
                 Root.Add(m_Weight);
 
-                m_Mute = new Toggle(L10n.Get("features.layers.mute"));
+                m_Mute = new Toggle(L10n.Get("features.layers.mute")) { tooltip = FeatureUi.TooltipOf("features.layers.mute") };
                 m_Mute.RegisterValueChangedCallback(e => Run(LayerOperations.SetMuted(Doc, m_Id, e.newValue)));
-                m_Solo = new Toggle(L10n.Get("features.layers.solo"));
+                m_Solo = new Toggle(L10n.Get("features.layers.solo")) { tooltip = FeatureUi.TooltipOf("features.layers.solo") };
                 m_Solo.RegisterValueChangedCallback(e => Run(LayerOperations.SetSolo(Doc, m_Id, e.newValue)));
                 Root.Add(FeatureUi.Row(m_Mute, m_Solo));
 
-                m_RefFrame = new IntegerField(L10n.Get("features.layers.additiveReference")) { isDelayed = true };
+                m_RefFrame = new IntegerField(L10n.Get("features.layers.additiveReference")) { isDelayed = true, tooltip = FeatureUi.TooltipOf("features.layers.additiveReference") };
                 m_RefFrame.RegisterValueChangedCallback(e =>
                     Run(LayerOperations.SetAdditiveReferenceTime(Doc, m_Id, FeatureUi.FrameToTime(Doc, Math.Max(0, e.newValue)))));
                 Root.Add(m_RefFrame);
@@ -213,21 +213,24 @@ namespace Dennokoworks.DenAni.Editor.Features.Layers.UI
                     FeatureUi.Button("features.layers.keyOverrides", KeyOverrides)));
 
                 // マスク
-                var mask = new Foldout { text = L10n.Get("features.layers.mask"), value = false };
+                var mask = new Foldout { text = L10n.Get("features.layers.mask"), value = false, tooltip = FeatureUi.TooltipOf("features.layers.mask") };
                 var parts = FeatureUi.Row();
                 foreach (var part in MaskParts())
                 {
                     var p = part;
-                    var t = new Toggle(ObjectNames.NicifyVariableName(p.ToString()));
+                    string partKey = "ui.part." + p;
+                    string partName = Dennokoworks.DenAni.Editor.UI.UiText.Get(partKey); // 部位名は UI の表（"ui.part.*"）。無ければ下の名前
+                    if (partName == partKey) partName = ObjectNames.NicifyVariableName(p.ToString());
+                    var t = new Toggle(partName) { tooltip = L10n.Format("features.layers.mask.part.tooltip", partName) };
                     t.RegisterValueChangedCallback(e => SetMask(m => WithPart(m, p, e.newValue)));
                     m_Parts[p] = t;
                     parts.Add(t);
                 }
                 mask.Add(parts);
-                m_NonHumanoid = new Toggle(L10n.Get("features.layers.mask.nonHumanoid"));
+                m_NonHumanoid = new Toggle(L10n.Get("features.layers.mask.nonHumanoid")) { tooltip = FeatureUi.TooltipOf("features.layers.mask.nonHumanoid") };
                 m_NonHumanoid.RegisterValueChangedCallback(e => SetMask(m => WithNonHumanoid(m, e.newValue, null)));
                 mask.Add(m_NonHumanoid);
-                m_Excluded = new TextField(L10n.Get("features.layers.mask.excludedPaths")) { multiline = true, isDelayed = true };
+                m_Excluded = new TextField(L10n.Get("features.layers.mask.excludedPaths")) { multiline = true, isDelayed = true, tooltip = FeatureUi.TooltipOf("features.layers.mask.excludedPaths") };
                 m_Excluded.RegisterValueChangedCallback(e => SetMask(m => WithNonHumanoid(m, m.IncludeNonHumanoid, ParsePaths(e.newValue))));
                 mask.Add(m_Excluded);
                 Root.Add(mask);

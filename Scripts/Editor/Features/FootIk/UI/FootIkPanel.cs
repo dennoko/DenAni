@@ -59,8 +59,8 @@ namespace Dennokoworks.DenAni.Editor.Features.FootIk.UI
             root.Add(FeatureUi.Help(L10n.Get("features.footIk.help")));
 
             var settings = FootIkOperations.GetSettings(context.Document);
-            var mode = new EnumField(L10n.Get("features.footIk.mode"), settings?.Mode ?? FootIkGenerationMode.Off);
-            var hands = new Toggle(L10n.Get("features.footIk.includeHands")) { value = settings?.IncludeHands ?? false };
+            var mode = new EnumField(L10n.Get("features.footIk.mode"), settings?.Mode ?? FootIkGenerationMode.Off) { tooltip = FeatureUi.TooltipOf("features.footIk.mode") };
+            var hands = new Toggle(L10n.Get("features.footIk.includeHands")) { value = settings?.IncludeHands ?? false, tooltip = FeatureUi.TooltipOf("features.footIk.includeHands") };
             void Apply() =>
                 FeatureUi.Run(context, FootIkOperations.SetSettings(context.Document, new FootIkSettingsExtension((FootIkGenerationMode)mode.value, hands.value)));
             mode.RegisterValueChangedCallback(_ => Apply());

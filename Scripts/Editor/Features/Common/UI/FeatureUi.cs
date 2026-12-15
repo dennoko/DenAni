@@ -58,10 +58,19 @@ namespace Dennokoworks.DenAni.Editor.Features.Common.UI
         }
 
         // ---- 入力欄 ----
+        // ツールチップは "<labelKey>.tooltip" が登録されていれば自動で付ける（UI_UX_PLAN.md §4.9。文字列は FeaturesL10n）
+
+        /// <summary>"&lt;labelKey&gt;.tooltip" の文字列（無ければ null）。</summary>
+        public static string TooltipOf(string labelKey)
+        {
+            if (string.IsNullOrEmpty(labelKey)) return null;
+            string key = labelKey + ".tooltip";
+            return L10n.Contains(key) ? L10n.Get(key) : null;
+        }
 
         public static Toggle Toggle(string labelKey, bool value, Action<bool> onChanged)
         {
-            var t = new Toggle(L10n.Get(labelKey)) { value = value };
+            var t = new Toggle(L10n.Get(labelKey)) { value = value, tooltip = TooltipOf(labelKey) };
             t.RegisterValueChangedCallback(e => onChanged?.Invoke(e.newValue));
             return t;
         }
@@ -69,7 +78,7 @@ namespace Dennokoworks.DenAni.Editor.Features.Common.UI
         /// <summary>確定（Enter / フォーカスを外す）で値を返す数値欄。</summary>
         public static FloatField Float(string labelKey, float value, Action<float> onChanged)
         {
-            var f = new FloatField(L10n.Get(labelKey)) { value = value, isDelayed = true };
+            var f = new FloatField(L10n.Get(labelKey)) { value = value, isDelayed = true, tooltip = TooltipOf(labelKey) };
             f.RegisterValueChangedCallback(e => onChanged?.Invoke(e.newValue));
             return f;
         }
@@ -77,17 +86,17 @@ namespace Dennokoworks.DenAni.Editor.Features.Common.UI
         /// <summary>確定（Enter / フォーカスを外す）で値を返す整数欄。</summary>
         public static IntegerField Int(string labelKey, int value, Action<int> onChanged)
         {
-            var f = new IntegerField(L10n.Get(labelKey)) { value = value, isDelayed = true };
+            var f = new IntegerField(L10n.Get(labelKey)) { value = value, isDelayed = true, tooltip = TooltipOf(labelKey) };
             f.RegisterValueChangedCallback(e => onChanged?.Invoke(e.newValue));
             return f;
         }
 
-        public static Button Button(string labelKey, Action onClick) => new Button(onClick) { text = L10n.Get(labelKey) };
+        public static Button Button(string labelKey, Action onClick) => new Button(onClick) { text = L10n.Get(labelKey), tooltip = TooltipOf(labelKey) };
 
         /// <summary>見出し。</summary>
         public static Label Header(string labelKey)
         {
-            var l = new Label(L10n.Get(labelKey));
+            var l = new Label(L10n.Get(labelKey)) { tooltip = TooltipOf(labelKey) };
             l.style.unityFontStyleAndWeight = FontStyle.Bold;
             l.style.marginTop = 6;
             l.style.marginBottom = 2;

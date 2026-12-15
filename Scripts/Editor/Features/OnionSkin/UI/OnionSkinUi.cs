@@ -197,14 +197,14 @@ namespace Dennokoworks.DenAni.Editor.Features.OnionSkin.UI
             root.Add(enabled);
             root.Add(FeatureUi.Int("features.onionSkin.past", s.PastCount, v => { s.PastCount = Mathf.Clamp(v, 0, 10); Apply(); }));
             root.Add(FeatureUi.Int("features.onionSkin.future", s.FutureCount, v => { s.FutureCount = Mathf.Clamp(v, 0, 10); Apply(); }));
-            var stepMode = new EnumField(L10n.Get("features.onionSkin.stepMode"), s.StepMode);
+            var stepMode = new EnumField(L10n.Get("features.onionSkin.stepMode"), s.StepMode) { tooltip = FeatureUi.TooltipOf("features.onionSkin.stepMode") };
             stepMode.RegisterValueChangedCallback(e => { s.StepMode = (OnionSkinStepMode)e.newValue; Apply(); });
             root.Add(stepMode);
             root.Add(FeatureUi.Int("features.onionSkin.step", s.Step, v => { s.Step = Math.Max(1, v); Apply(); }));
-            var past = new ColorField(L10n.Get("features.onionSkin.pastColor")) { value = s.PastColor, showAlpha = false };
+            var past = new ColorField(L10n.Get("features.onionSkin.pastColor")) { value = s.PastColor, showAlpha = false, tooltip = FeatureUi.TooltipOf("features.onionSkin.pastColor") };
             past.RegisterValueChangedCallback(e => { s.PastColor = e.newValue; Apply(); });
             root.Add(past);
-            var future = new ColorField(L10n.Get("features.onionSkin.futureColor")) { value = s.FutureColor, showAlpha = false };
+            var future = new ColorField(L10n.Get("features.onionSkin.futureColor")) { value = s.FutureColor, showAlpha = false, tooltip = FeatureUi.TooltipOf("features.onionSkin.futureColor") };
             future.RegisterValueChangedCallback(e => { s.FutureColor = e.newValue; Apply(); });
             root.Add(future);
             root.Add(FeatureUi.Float("features.onionSkin.alpha", s.BaseAlpha, v => { s.BaseAlpha = Mathf.Clamp01(v); Apply(); }));

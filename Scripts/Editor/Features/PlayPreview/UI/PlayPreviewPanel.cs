@@ -68,7 +68,7 @@ namespace Dennokoworks.DenAni.Editor.Features.PlayPreview.UI
             root.Add(state);
             root.Add(error);
 
-            var scrub = new Slider(L10n.Get("features.playPreview.scrub"), 0f, 1f);
+            var scrub = new Slider(L10n.Get("features.playPreview.scrub"), 0f, 1f) { tooltip = FeatureUi.TooltipOf("features.playPreview.scrub") };
             bool updating = false;
             scrub.RegisterValueChangedCallback(e =>
             {

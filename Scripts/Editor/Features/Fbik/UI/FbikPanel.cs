@@ -73,7 +73,7 @@ namespace Dennokoworks.DenAni.Editor.Features.Fbik.UI
                 FbikToolState.ShowCenterOfMass = v;
                 UnityEditor.SceneView.RepaintAll();
             }));
-            var effector = new EnumField(L10n.Get("features.fbik.effector"), FbikToolState.Selected);
+            var effector = new EnumField(L10n.Get("features.fbik.effector"), FbikToolState.Selected) { tooltip = FeatureUi.TooltipOf("features.fbik.effector") };
             effector.RegisterValueChangedCallback(e => FbikToolState.Selected = (IkEffector)e.newValue);
             root.Add(effector);
 
@@ -88,7 +88,7 @@ namespace Dennokoworks.DenAni.Editor.Features.Fbik.UI
                 settingsHost.Add(FeatureUi.Header("features.fbik.settings"));
                 settingsHost.Add(FeatureUi.Int("features.fbik.iterations", f.Iterations, v => ChangeFbik(context, s => s.Iterations = Mathf.Clamp(v, 1, 200))));
                 settingsHost.Add(FeatureUi.Float("features.fbik.rootLead", f.RootLead, v => ChangeFbik(context, s => s.RootLead = Mathf.Clamp01(v))));
-                var stiffness = new EnumField(L10n.Get("features.fbik.stiffness"), f.Stiffness);
+                var stiffness = new EnumField(L10n.Get("features.fbik.stiffness"), f.Stiffness) { tooltip = FeatureUi.TooltipOf("features.fbik.stiffness") };
                 stiffness.RegisterValueChangedCallback(e => ChangeFbik(context, s => s.Stiffness = (FbikStiffness)e.newValue));
                 settingsHost.Add(stiffness);
                 settingsHost.Add(FeatureUi.Toggle("features.fbik.twoBoneSnap", f.TwoBoneSnap, v => ChangeFbik(context, s => s.TwoBoneSnap = v)));
@@ -101,7 +101,7 @@ namespace Dennokoworks.DenAni.Editor.Features.Fbik.UI
                 settingsHost.Add(FeatureUi.Toggle("features.contacts.useFloor", c.UseFloor, v => ChangeContacts(context, s => s.UseFloor = v)));
                 settingsHost.Add(FeatureUi.Float("features.contacts.floorHeight", c.FloorHeight, v => ChangeContacts(context, s => s.FloorHeight = v)));
                 settingsHost.Add(FeatureUi.Toggle("features.contacts.useSceneColliders", c.UseSceneColliders, v => ChangeContacts(context, s => s.UseSceneColliders = v)));
-                var mask = new LayerMaskField(L10n.Get("features.contacts.layerMask"), c.LayerMask);
+                var mask = new LayerMaskField(L10n.Get("features.contacts.layerMask"), c.LayerMask) { tooltip = FeatureUi.TooltipOf("features.contacts.layerMask") };
                 mask.RegisterValueChangedCallback(e => ChangeContacts(context, s => s.LayerMask = e.newValue));
                 settingsHost.Add(mask);
                 settingsHost.Add(FeatureUi.Toggle("features.contacts.useBodyCapsules", c.UseBodyCapsules, v => ChangeContacts(context, s => s.UseBodyCapsules = v)));

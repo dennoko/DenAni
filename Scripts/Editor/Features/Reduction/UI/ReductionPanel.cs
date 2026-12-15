@@ -66,7 +66,7 @@ namespace Dennokoworks.DenAni.Editor.Features.Reduction.UI
             root.Add(FeatureUi.Float("features.reduce.generic", s.GenericTolerance, v => s.GenericTolerance = Math.Max(0f, v)));
 
             // 保護範囲と除外
-            var protectedMode = new EnumField(L10n.Get("features.reduce.protectedMode"), s.ProtectedMode);
+            var protectedMode = new EnumField(L10n.Get("features.reduce.protectedMode"), s.ProtectedMode) { tooltip = FeatureUi.TooltipOf("features.reduce.protectedMode") };
             protectedMode.RegisterValueChangedCallback(e => s.ProtectedMode = (ProtectedRangeMode)e.newValue);
             root.Add(protectedMode);
             root.Add(FeatureUi.Float("features.reduce.highPrecisionFactor", s.HighPrecisionFactor, v => s.HighPrecisionFactor = Math.Max(0f, v)));
@@ -159,9 +159,9 @@ namespace Dennokoworks.DenAni.Editor.Features.Reduction.UI
                         () => FeatureUi.Run(context, ProtectedRanges.Remove(context.Document, marker.Id)))));
                 }
             }
-            var addStart = new IntegerField(L10n.Get("features.reduce.rangeStart")) { value = 0 };
-            var addEnd = new IntegerField(L10n.Get("features.reduce.rangeEnd")) { value = doc.LengthFrames };
-            var addSelected = new Toggle(L10n.Get("features.reduce.selectedOnly"));
+            var addStart = new IntegerField(L10n.Get("features.reduce.rangeStart")) { value = 0, tooltip = FeatureUi.TooltipOf("features.reduce.addProtected.start") };
+            var addEnd = new IntegerField(L10n.Get("features.reduce.rangeEnd")) { value = doc.LengthFrames, tooltip = FeatureUi.TooltipOf("features.reduce.addProtected.end") };
+            var addSelected = new Toggle(L10n.Get("features.reduce.selectedOnly")) { tooltip = FeatureUi.TooltipOf("features.reduce.addProtected.selectedOnly") };
             root.Add(addStart);
             root.Add(addEnd);
             root.Add(addSelected);
