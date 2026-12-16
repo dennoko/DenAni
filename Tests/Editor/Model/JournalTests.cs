@@ -218,7 +218,7 @@ namespace Dennokoworks.DenAni.Tests.Model
         {
             // schema 0 では document の名前が "title" だったことにする
             const string oldJson = "{\"schemaVersion\":0,\"document\":{\"title\":\"Old\",\"frameRate\":30,\"lengthFrames\":15,\"tracks\":[{\"id\":1,\"channel\":\"muscle:Spine Front-Back\",\"keys\":[{\"t\":0,\"v\":0.5}]}]}}";
-            var serializer = new JournalSerializer(new IJournalMigrator[] { new RenameTitleMigrator() });
+            var serializer = new JournalSerializer(new IJournalMigrator[] { new RenameTitleMigrator(), new EaseActivationMigrator() });
             var r = serializer.TryRead(oldJson);
             Assert.IsTrue(r.Success, r.Error);
             Assert.IsTrue(r.Migrated);

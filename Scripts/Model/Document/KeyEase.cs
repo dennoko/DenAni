@@ -60,11 +60,14 @@ namespace Dennokoworks.DenAni.Model.Document
         {
             switch (m_Kind)
             {
-                case EaseKind.CubicBezier: return CubicBezier(1f - m_X2, 1f - m_Y2, 1f - m_X1, 1f - m_Y1);
+                case EaseKind.CubicBezier: return CubicBezier(Mirrored(m_X2), Mirrored(m_Y2), Mirrored(m_X1), Mirrored(m_Y1));
                 case EaseKind.Hold: return CubicBezier(0f, 1f, 0f, 1f);
                 default: return None;
             }
         }
+
+        // 1 − v。float のまま引くと丸め誤差で 2 回反転しても元の値に戻らないので、小数第 6 位で丸める
+        private static float Mirrored(float v) => (float)Math.Round(1.0 - v, 6);
 
         /// <summary>制御点を有効な範囲（x は 0..1、y は ±<see cref="MaxAbsY"/>、NaN は 0）に収めた ease。</summary>
         public KeyEase Sanitized()
