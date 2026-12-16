@@ -118,7 +118,7 @@ namespace Dennokoworks.DenAni.Editor.UI.Scene
                     m_HipsHandlePosition = pos;
                     // 開始時の姿勢からの総移動量で毎回計算し直す
                     var deltaWs = context.WorldToWorkspace(pos) - context.WorldToWorkspace(m_StartPosition);
-                    SetInteraction(context, FkRotateOperation.ComputeHipsTranslation(humanoid.Context, m_BasePose, deltaWs));
+                    SetPoseInteraction(context, bone, FkRotateOperation.ComputeHipsTranslation(humanoid.Context, m_BasePose, deltaWs));
                 }
             }
 
@@ -187,8 +187,33 @@ namespace Dennokoworks.DenAni.Editor.UI.Scene
                 var newLocal = Quaternion.Inverse(m_StartParentRotation) * (worldDelta * startWorld);
                 values = FkRotateOperation.ComputeGenericRotation(context.Document, context.CurrentTime, context.Overrides, bone.Path, newLocal);
             }
-            SetInteraction(context, values);
+            if (isHuman) SetPoseInteraction(context, bone, values);
+            else SetInteraction(context, values);
         }
+
+        // ピン止めした関節を戻す値を足して置く。直接回しているボーンのピンは守らない（確定のときに移す）
+        private void SetPoseInteraction(ToolContext context, SceneBone bone, ChannelValues values)
+        {
+            var pins = context.Session.Viewport.Pins;
+            var humanoid = context.Humanoid;
+            if (pins.Count == 0 || humanoid?.Rig == null || values == null || values.Count == 0)
+            {
+                SetInteraction(context, values);
+                return;
+            }
+            var pinned = JointPinOperation.Apply(humanoid.Context.Converter, humanoid.Rig, m_BasePose, values, pins, Manipulated(bone));
+            using (context.Overrides.BeginBatch())
+            {
+                context.Overrides.ClearInteraction();
+                context.Overrides.SetInteraction(pinned);
+            }
+            context.RequestSample();
+        }
+
+        private static PinJoint[] Manipulated(SceneBone bone) =>
+            bone.HumanBone >= 0 && JointPinOperation.TryGetManipulated((HumanBodyBones)bone.HumanBone, out var joint)
+                ? new[] { joint }
+                : Array.Empty<PinJoint>();
 
         private static void SetInteraction(ToolContext context, ChannelValues values)
         {
@@ -203,7 +228,14 @@ namespace Dennokoworks.DenAni.Editor.UI.Scene
             if (!m_Dragging) return;
             SceneDragState.End(this);
             m_Dragging = false;
+            var bone = m_Bone;
             m_Bone = null;
+            // ピンの移動も同じ Undo の単位にする
+            using var record = context.Session.Overrides.Record();
+            var humanoid = context.Humanoid;
+            if (bone != null && bone.HumanBone >= 0 && humanoid?.Rig != null)
+                JointPinOperation.Follow(humanoid.Context.Converter, humanoid.Rig, m_BasePose, context.Overrides.Interaction,
+                    context.Session.Viewport.Pins, Manipulated(bone));
             var result = context.CompleteInteraction();
             EditActions.Report(context.Runtime, result);
             context.RequestSample();

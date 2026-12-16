@@ -190,7 +190,8 @@ namespace Dennokoworks.DenAni.Editor.UI
             T("ui.transport.key.tooltip", "今のフレームにキー登録します。▼ で範囲を選べます（ショートカット: K、全身は Shift+K）",
                 "Set a key at the current frame. Use ▼ for other scopes (Shortcut: K, whole body: Shift+K).", "setKey");
             R("ui.transport.discardPending", "未登録の変更を破棄（Esc）", "Discard unkeyed changes (Esc)");
-            R("ui.transport.length", "/ {0} f", "/ {0} f");
+            R("ui.transport.length.tooltip", "アニメーションの長さ（最後のフレーム番号）。数を入れて Enter で変更します",
+                "Animation length (last frame number). Type a number and press Enter to change it.");
             R("ui.transport.first.tooltip", "先頭のフレームへ移動します", "Go to the first frame.");
             R("ui.transport.prevKey.tooltip", "前のキーへ移動します。仕上げでは選んだトラックのキー（ショートカット: Alt+,）",
                 "Go to the previous key. In Refine, keys of the selected tracks (Shortcut: Alt+,).");
@@ -365,8 +366,12 @@ namespace Dennokoworks.DenAni.Editor.UI
                 R("ui.part." + part, ja, en);
                 R("ui.scene.part." + part, ja, en);
             }
+            R("ui.pin.pin", "ピン止め（位置と角度を固定）", "Pin (lock position and rotation)");
+            R("ui.pin.pinPosition", "ピン止め（位置を固定）", "Pin (lock position)");
+            R("ui.pin.clearAll", "すべてのピン止めを解除", "Unpin all");
+            R("ui.pin.unsupported", "ピン止めは手首・足首・肘・膝・腰で使えます", "Pinning works on wrists, ankles, elbows, knees and hips");
             R("ui.bodymap.part.tooltip", "{0}のボーンをまとめて選びます。Shift+クリックで選択に追加", "Select all bones of {0}. Shift+click adds to the selection.");
-            R("ui.bodymap.bone.tooltip", "{0}: クリックで選択、Shift+クリックで追加・解除。色: 赤 = 未登録の変更、黄 = このフレームにキー、橙 = 選択中",
+            R("ui.bodymap.bone.tooltip", "{0}: クリックで選択、Shift+クリックで追加・解除、右クリックでピン止め。色: 赤 = 未登録の変更、黄 = このフレームにキー、橙 = 選択中",
                 "{0}: click to select, Shift+click to add or remove. Colors: red = unkeyed change, yellow = key on this frame, orange = selected.");
 
             // IK

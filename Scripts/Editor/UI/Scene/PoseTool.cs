@@ -5,6 +5,7 @@ using Dennokoworks.DenAni.Editor.Core.Session;
 using Dennokoworks.DenAni.Editor.Core.Settings;
 using Dennokoworks.DenAni.Editor.UI.Extensibility;
 using Dennokoworks.DenAni.Humanoid;
+using Dennokoworks.DenAni.IK.Rig;
 using Dennokoworks.DenAni.IK.Solvers;
 using Dennokoworks.DenAni.Model.Extensions;
 using UnityEditor;
@@ -212,7 +213,7 @@ namespace Dennokoworks.DenAni.Editor.UI.Scene
                     BuildCandidates(context, bones, hasIk, showDetails);
                     int hit = PoseToolMath.Pick(m_Candidates, e.mousePosition);
                     if (hit < 0) break;
-                    var bone = BoneOfCandidate(bones, m_Candidates[hit]);
+                    var bone = BoneOfCandidate(bones, m_Candidates[hit]) ?? DetailBone(bones, m_Candidates[hit]);
                     if (bone == null) break;
                     if (!SceneBones.IsSelected(session.Viewport.Selection, bone)) SceneBones.Select(session, bone);
                     IkHandle? effector = m_Candidates[hit].Kind == PickKind.IkEffector ? (IkHandle)m_Candidates[hit].Id : (IkHandle?)null;
@@ -309,6 +310,15 @@ namespace Dennokoworks.DenAni.Editor.UI.Scene
         {
             foreach (var b in bones) if (b.HumanBone == humanBone) return b;
             return null;
+        }
+
+        // 右クリックで使う、詳細のハンドル（肘・膝のポール、腰の輪）のボーン
+        private static SceneBone DetailBone(IReadOnlyList<SceneBone> bones, PickCandidate c)
+        {
+            if (c.Kind != PickKind.IkDetail) return null;
+            var handle = (IkHandle)c.Id;
+            if (handle == IkHandle.Hips) return FindHumanBone(bones, (int)HumanBodyBones.Hips);
+            return IkTool.IsPole(handle) ? FindHumanBone(bones, (int)Limbs.Mid(IkDragOperation.LimbOf(handle))) : null;
         }
 
         // ---------------- 押す・ドラッグ・離す ----------------

@@ -134,12 +134,38 @@ namespace Dennokoworks.DenAni.Editor.UI.Scene
                 });
             }
 
+            AddPinItems(menu, context, bone);
+
             menu.AddSeparator(string.Empty);
             menu.AddItem(new GUIContent(SceneUiText.Get("ui.scene.menu.copyPose")), false, () => CopyPose(context));
             var pasteContent = new GUIContent(SceneUiText.Get("ui.scene.menu.pastePose"));
             if (PoseClipboard.HasPose) menu.AddItem(pasteContent, false, () => PastePose(context));
             else menu.AddDisabledItem(pasteContent);
             menu.ShowAsContext();
+        }
+
+        private static void AddPinItems(GenericMenu menu, ToolContext context, SceneBone bone)
+        {
+            var session = context.Session;
+            if (!PinActions.IsAvailable(session)) return;
+            menu.AddSeparator(string.Empty);
+            if (bone.HumanBone >= 0 && JointPinOperation.TryGetJoint((HumanBodyBones)bone.HumanBone, out var joint))
+            {
+                menu.AddItem(new GUIContent(PinActions.MenuLabel(joint)), PinActions.IsPinned(session, joint), () =>
+                {
+                    PinActions.Toggle(session, joint);
+                    AfterMenu(context);
+                });
+            }
+            else menu.AddDisabledItem(new GUIContent(SceneUiText.Get("ui.pin.unsupported")));
+            if (session.Viewport.Pins.Count > 0)
+            {
+                menu.AddItem(new GUIContent(SceneUiText.Get("ui.pin.clearAll")), false, () =>
+                {
+                    PinActions.ClearAll(session);
+                    AfterMenu(context);
+                });
+            }
         }
 
         private static void AddIkSpaceItems(GenericMenu menu, ToolContext context, IkHandle handle)

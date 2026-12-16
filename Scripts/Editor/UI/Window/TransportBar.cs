@@ -18,6 +18,8 @@ namespace Dennokoworks.DenAni.Editor.UI.Window
     {
         /// <summary>キー登録の主ボタンの名前（テスト用）。</summary>
         public const string KeyButtonName = "transport-key";
+        /// <summary>長さの入力欄の名前（テスト用）。</summary>
+        public const string LengthFieldName = "transport-length";
 
         private static readonly Color s_KeyAccent = UiColors.WithAlpha(UiColors.Accent, 0.9f);
 
@@ -25,7 +27,7 @@ namespace Dennokoworks.DenAni.Editor.UI.Window
         private readonly ToolbarButton m_Play;
         private readonly ToolbarToggle m_Loop;
         private readonly IntegerField m_Frame;
-        private readonly Label m_Length;
+        private readonly IntegerField m_Length;
         private readonly ToolbarButton m_Key;
         private readonly ToolbarMenu m_KeyMenu;
         private bool m_ShowingPlay = true;
@@ -53,9 +55,12 @@ namespace Dennokoworks.DenAni.Editor.UI.Window
             m_Frame.style.width = 56;
             m_Frame.RegisterValueChangedCallback(e => SetFrame(e.newValue));
             Add(m_Frame);
-            m_Length = new Label();
-            m_Length.style.unityTextAlign = TextAnchor.MiddleLeft;
+            Add(UnitLabel("/"));
+            m_Length = new IntegerField { name = LengthFieldName, isDelayed = true, tooltip = UiText.Get("ui.transport.length.tooltip") };
+            m_Length.style.width = 56;
+            m_Length.RegisterValueChangedCallback(e => SetLength(e.newValue));
             Add(m_Length);
+            Add(UnitLabel("f"));
             Add(new ToolbarSpacer { flex = true });
 
             m_Key = new ToolbarButton(() => TimelineCommands.Key(m_Context)) { name = KeyButtonName, tooltip = UiText.Get("ui.transport.key.tooltip") };
@@ -96,6 +101,26 @@ namespace Dennokoworks.DenAni.Editor.UI.Window
             m_Context.Session?.Viewport.Time.SetFrame(Mathf.Max(0, frame));
         }
 
+        private static Label UnitLabel(string text)
+        {
+            var label = new Label(text);
+            label.style.unityTextAlign = TextAnchor.MiddleLeft;
+            return label;
+        }
+
+        /// <summary>アニメーションの長さ（フレーム）を変える。範囲外にキーがあれば、削除してよいか尋ねる（やめたら元の値に戻す）。</summary>
+        public void SetLength(int frames)
+        {
+            var session = m_Context.Session;
+            if (session == null) return;
+            var result = SetClipLengthOperation.Build(session.Document, frames);
+            var prompt = m_Context.Runtime?.Prompt;
+            if (result.NeedsConfirmation && prompt != null && prompt.Confirm(SetClipLengthOperation.LabelKey, result.ConfirmationKey, result.ConfirmationArgs))
+                result = SetClipLengthOperation.Build(session.Document, frames, confirmed: true, trimKeys: true);
+            if (!result.NeedsConfirmation) m_Context.Run(result);
+            UpdateState();
+        }
+
         private void TogglePlay()
         {
             var time = m_Context.Session?.Viewport.Time;
@@ -123,7 +148,7 @@ namespace Dennokoworks.DenAni.Editor.UI.Window
             }
             m_Loop.SetValueWithoutNotify(time.Loop);
             m_Frame.SetValueWithoutNotify(time.CurrentFrame);
-            m_Length.text = UiText.Format("ui.transport.length", session.Document.LengthFrames);
+            m_Length.SetValueWithoutNotify(session.Document.LengthFrames);
 
             int pending = BoneStateQuery.For(session).PendingChannelCount;
             if (pending > 0)

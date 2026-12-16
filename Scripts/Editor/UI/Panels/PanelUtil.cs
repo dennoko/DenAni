@@ -30,13 +30,23 @@ namespace Dennokoworks.DenAni.Editor.UI.Panels
         {
             if (context == null) throw new ArgumentNullException(nameof(context));
             bool pointerDown = false;
+            var proposed = new ChannelValues();
+            void CommitSlider()
+            {
+                var session = context.Session;
+                if (session == null) return;
+                // ピンの移動も同じ Undo の単位にする
+                using var record = session.Overrides.Record();
+                if (session.Overrides.HasInteraction) PinActions.Follow(session, proposed);
+                Commit(context);
+            }
             slider.SetValueWithoutNotify(getCurrent());
             slider.RegisterCallback<PointerDownEvent>(_ => pointerDown = true, TrickleDown.TrickleDown);
             void Finish()
             {
                 if (!pointerDown) return;
                 pointerDown = false;
-                Commit(context);
+                CommitSlider();
             }
             slider.RegisterCallback<PointerUpEvent>(_ => Finish(), TrickleDown.TrickleDown);
             slider.RegisterCallback<PointerCaptureOutEvent>(_ => Finish(), TrickleDown.TrickleDown);
@@ -44,8 +54,9 @@ namespace Dennokoworks.DenAni.Editor.UI.Panels
             {
                 var session = context.Session;
                 if (session == null) return;
-                session.Overrides.SetInteraction(toValues(e.newValue));
-                if (!pointerDown) Commit(context);
+                proposed = new ChannelValues(toValues(e.newValue));
+                PinActions.SetInteraction(session, proposed);
+                if (!pointerDown) CommitSlider();
             });
             Action<PanelChange> onChanged = change =>
             {

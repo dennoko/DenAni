@@ -123,7 +123,8 @@ namespace Dennokoworks.DenAni.Editor.UI.Scene
         {
             var session = SessionService.Current;
             var runtime = SessionService.CurrentRuntime;
-            if (session == null || runtime == null || !runtime.Lifecycle.IsActive || session.Avatar == null || !session.Avatar.IsAlive)
+            // ウィンドウを閉じている間は、ボーンの点などを含めて Scene に何も出さない
+            if (!Window.DenAniWindow.IsOpen || session == null || runtime == null || !runtime.Lifecycle.IsActive || session.Avatar == null || !session.Avatar.IsAlive)
             {
                 Deactivate();
                 return;
