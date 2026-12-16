@@ -148,6 +148,9 @@ namespace Dennokoworks.DenAni.Editor.Core.Session
         private void OnEnable()
         {
             if (s_Instance == null) s_Instance = this;
+            // Unity は null の [Serializable] のクラスを保てず、リロードの後に空のセッションを作る。開始していないものは捨てる
+            // （残すと、対象の無い編集画面になり、実行時が無いので終了もできない）
+            if (m_Session != null && m_Session.Phase == SessionPhase.Idle) m_Session = null;
             EnsureRuntime();
         }
 

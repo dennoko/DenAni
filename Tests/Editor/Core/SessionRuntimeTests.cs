@@ -593,6 +593,29 @@ namespace Dennokoworks.DenAni.Tests.Core
         }
     }
 
+    /// <summary>SessionHost がドメインリロードをまたぐときの直列化。</summary>
+    public class SessionHostSerializationTests
+    {
+        [Test]
+        public void EmptyHost_DoesNotComeBackWithAPhantomSession()
+        {
+            var host = ScriptableObject.CreateInstance<SessionHost>();
+            SessionHost copy = null;
+            try
+            {
+                Assert.IsNull(host.Session);
+                // Instantiate は直列化を通る。Unity は null の [Serializable] のクラスを保てず、空のインスタンスを作る
+                copy = UnityEngine.Object.Instantiate(host);
+                Assert.IsNull(copy.Session, "an empty session would show the editor with no target, and could not be closed");
+            }
+            finally
+            {
+                if (copy != null) UnityEngine.Object.DestroyImmediate(copy);
+                UnityEngine.Object.DestroyImmediate(host);
+            }
+        }
+    }
+
     /// <summary>SessionService（開始の検査、直接 / 派生、SessionHost への登録）。ユーザーのセッションが開いていれば Ignore。</summary>
     public class SessionServiceTests : CoreTestBase
     {
