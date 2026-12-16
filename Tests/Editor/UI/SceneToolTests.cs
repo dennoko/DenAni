@@ -342,7 +342,8 @@ namespace Dennokoworks.DenAni.Tests.UI
             Assert.AreEqual(MuscleMap.GetMusclesOfBone(ArmBone).Count, n);
             Assert.IsTrue(m_Session.Overrides.Pending.TryGetValue(ArmMuscle, out float v));
             Assert.AreEqual(0f, v);
-            Assert.AreEqual(0, m_Session.History.Count, "a pending pose, not a command");
+            Assert.AreEqual(1, m_Session.History.Count, "one undo step");
+            Assert.IsInstanceOf<Dennokoworks.DenAni.Model.Commands.EditPendingCommand>(m_Session.History.PeekUndo(), "a pending pose, not a key");
         }
 
         [Test]

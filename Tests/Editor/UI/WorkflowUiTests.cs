@@ -39,6 +39,8 @@ namespace Dennokoworks.DenAni.Tests.UI
             ("Toggle Work Mode", KeyCode.Tab, ShortcutModifiers.None),
             ("Ground (Selected Foot or Body)", KeyCode.G, ShortcutModifiers.None),
             ("Ground the Body", KeyCode.G, ShortcutModifiers.Shift),
+            ("Copy Keys at Frame", KeyCode.C, ShortcutModifiers.Alt),
+            ("Paste Keys at Frame", KeyCode.V, ShortcutModifiers.Alt),
         };
 
         [Test]

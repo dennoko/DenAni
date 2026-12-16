@@ -176,6 +176,44 @@ namespace Dennokoworks.DenAni.Tests.Core
         }
 
         [Test]
+        public void UnkeyedEdits_AreUndoneOneByOne()
+        {
+            var session = new EditSession(null, m_Doc, null, null, EditTargetMode.Direct);
+            session.Viewport.Time.SetFrame(60);
+            foreach (float value in new[] { 0.1f, 0.2f })
+            {
+                session.Overrides.SetInteraction(ArmMuscle, value);
+                InteractionCommit.Complete(session, autoKey: false);
+            }
+            Assert.AreEqual(2, session.History.Count, "one step for each edit");
+            Assert.IsFalse(session.IsDirty, "unkeyed edits do not change the document");
+
+            Assert.IsTrue(session.Commands.Undo());
+            Assert.AreEqual(0.1f, session.Overrides.Pending[ArmMuscle], 1e-6f);
+            Assert.IsTrue(session.Commands.Undo());
+            Assert.IsFalse(session.Overrides.HasPending);
+            Assert.IsTrue(session.Commands.Redo());
+            Assert.AreEqual(0.1f, session.Overrides.Pending[ArmMuscle], 1e-6f);
+        }
+
+        [Test]
+        public void UndoingAKey_BringsBackTheUnkeyedEdit()
+        {
+            var session = new EditSession(null, m_Doc, null, null, EditTargetMode.Direct);
+            session.Viewport.Time.SetFrame(60);
+            session.Overrides.SetInteraction(ArmMuscle, 0.4f);
+            InteractionCommit.Complete(session, autoKey: false);
+            Assert.IsTrue(CommitOverridesOperation.Run(session).Executed);
+            Assert.IsFalse(session.Overrides.HasPending);
+            Assert.AreEqual(2, session.History.Count, "the key is one step, without an extra step for clearing");
+
+            Assert.IsTrue(session.Commands.Undo());
+            Assert.AreEqual(0.4f, session.Overrides.Pending[ArmMuscle], 1e-6f, "back to the state before keying");
+            Assert.IsTrue(session.Commands.Redo());
+            Assert.IsFalse(session.Overrides.HasPending);
+        }
+
+        [Test]
         public void Paste_AsKeys_CreatesOneUndoableCommand()
         {
             var session = new EditSession(null, m_Doc, null, null, EditTargetMode.Direct);

@@ -234,7 +234,8 @@ namespace Dennokoworks.DenAni.Tests.Core
             var result = GroundingOperation.PlantFoot(m_Session, GroundFoot.Right, false);
             Assert.IsTrue(result.Success, result.ErrorKey);
             Assert.AreEqual(0, result.Warnings.Count, "reachable");
-            Assert.AreEqual(0, m_Session.History.Count, "no key without auto key");
+            Assert.AreEqual(0, m_Session.Document.Tracks.Count, "no key without auto key");
+            Assert.AreEqual(1, m_Session.History.Count, "the unkeyed change is one undo step");
             int knee = MuscleMap.GetMusclesOfBone(HumanBodyBones.RightLowerLeg)[0];
             Assert.IsTrue(m_Session.Overrides.Pending.Contains(ChannelId.Muscle(knee)), "the right knee bends as an unkeyed change");
             int leftKnee = MuscleMap.GetMusclesOfBone(HumanBodyBones.LeftLowerLeg)[0];

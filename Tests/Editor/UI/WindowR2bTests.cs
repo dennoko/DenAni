@@ -145,6 +145,23 @@ namespace Dennokoworks.DenAni.Tests.UI
             TimelineMenu.Build(m_Context, frame, (k, run) => run(count), (k, run) => run(factor)).Single(i => i.Key == key);
 
         [Test]
+        public void CopyFrame_PastesEveryKeyOfTheFrame()
+        {
+            m_Session.Viewport.Selection.SetKeys(new[] { new KeyRef(m_A.Id, m_A.Curve[0].Time) });
+            Assert.AreEqual(2, KeyEditCommands.CopyFrame(m_Context, 20), "every track at the frame, whatever is selected");
+            Assert.AreEqual(0, KeyEditCommands.CopyFrame(m_Context, 7), "no keys there");
+            Assert.IsNotNull(m_Context.Clipboard.Data, "an empty frame keeps the clipboard");
+
+            Assert.IsTrue(Menu(TimelineMenu.PasteFrameKey, 60).Enabled);
+            Menu(TimelineMenu.PasteFrameKey, 60).Invoke();
+            CollectionAssert.AreEqual(new[] { 0, 20, 40, 60 }, Frames(m_A));
+            CollectionAssert.AreEqual(new[] { 0, 20, 40, 60 }, Frames(m_B));
+            Assert.AreEqual(3f, m_B.Curve[3].Value, 1e-5f);
+            Assert.IsTrue(m_Session.Commands.Undo());
+            CollectionAssert.AreEqual(new[] { 0, 20, 40 }, Frames(m_A), "one undo step");
+        }
+
+        [Test]
         public void SummaryColumnDrag_MovesThePoseColumn()
         {
             var members = new List<TrackId> { m_A.Id, m_B.Id };

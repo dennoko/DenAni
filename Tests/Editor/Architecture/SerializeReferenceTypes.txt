@@ -11,6 +11,7 @@ Dennokoworks.DenAni.Editor.Features|Dennokoworks.DenAni.Editor.Features.Layers.L
 Dennokoworks.DenAni.Model|Dennokoworks.DenAni.Model.Commands.AddTrackCommand
 Dennokoworks.DenAni.Model|Dennokoworks.DenAni.Model.Commands.CompositeCommand
 Dennokoworks.DenAni.Model|Dennokoworks.DenAni.Model.Commands.DiscardPendingCommand
+Dennokoworks.DenAni.Model|Dennokoworks.DenAni.Model.Commands.EditPendingCommand
 Dennokoworks.DenAni.Model|Dennokoworks.DenAni.Model.Commands.RemoveTrackCommand
 Dennokoworks.DenAni.Model|Dennokoworks.DenAni.Model.Commands.SetClipSettingsCommand
 Dennokoworks.DenAni.Model|Dennokoworks.DenAni.Model.Commands.SetEventsCommand
