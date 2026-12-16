@@ -2,7 +2,7 @@
 
 - 関連文書: `Docs/Impl/requirements.md`（要件 ID は同書を参照）
 - 元資料: `Docs/Impl/VRC向けアニメーション拡張設計調査.docx`
-- 版: 0.4（2026-12-14。v0.2: 設計レビューを反映。v0.3: 実装との差分を反映。v0.4: UI/UX 改善（`UI_UX_PLAN.md`、R1〜R3）を §11 に反映。変更点は §21）
+- 版: 0.5（2026-12-16。v0.5: 機能改善（`IMPROVEMENT_PLAN.md`、IM1〜IM12）を §6.5、§11.7〜11.11、§12.2、§13、§14、§16、§17 に反映し、ADR-17 を追加。v0.4（2026-12-14）: v0.2: 設計レビューを反映。v0.3: 実装との差分を反映。v0.4: UI/UX 改善（`UI_UX_PLAN.md`、R1〜R3）を §11 に反映。変更点は §21）
 
 ---
 
@@ -374,7 +374,7 @@ flowchart LR
     Doc[ClipDocument<br/>+ Extensions] --> C
     subgraph C[DocumentCompiler]
       direction LR
-      S0[Source<br/>基本トラック] --> S1[VirtualRig<br/>P3 MMD リグ] --> S2[LayerFlatten<br/>P2 レイヤー] --> S3[Derived<br/>P2 FootIk] --> S4[Finalize<br/>ease→エルミート・連続化・Constant 強制]
+      S0[Source<br/>基本トラック] --> S1[VirtualRig<br/>P3 MMD リグ] --> S2[LayerFlatten<br/>P2 レイヤー] --> S3[Derived<br/>P2 EaseBake・FootIk] --> S4[Finalize<br/>連続化・Constant 強制]
     end
     C --> CC[CompiledClip]
     CC -->|Preview| PCB[PreviewClipBuilder]
@@ -401,11 +401,11 @@ public interface IBakeStage
   - `Source`: ドキュメントのトラックを作業用の集合へ写す
   - `VirtualRig`: 仮想トラックを標準のチャンネルへ焼き込む
   - `LayerFlatten`: レイヤーを 1 本にする
-  - `Derived`: 確定したチャンネルから派生チャンネル（IK ゴール）を作る
+  - `Derived`: 確定したチャンネルから派生チャンネル（IK ゴール）を作る。また、`EaseBakeStage`（`OrderInPhase = -100`）が区間のイーズを追加キーに焼く（§6.5）
   - `Finalize`: 出力の正規化
 - **差分コンパイル**: `DocumentChanged` の `ChangeSet` を入力にし、各ステージの `MapDirty` で、影響する出力チャンネルを伝播させる。チャンネルごとに結果をキャッシュし、変わったものだけを作り直す。ドラッグ中のプレビュー更新は上書きバッファ（§6.3）で行うので、コンパイルはコマンドの確定のときだけ走る。
 - **WYSIWYG の例外を 1 つだけ認める**: `Derived` の FootIk は `RunsIn(Preview) == false` とする。Edit Mode のプレビューグラフでは `applyFootIK = false` とし、プレビューは常に FK の姿勢を表示する（Foot IK は実行時の State 設定に依存する補助データのため）。それ以外のステージはすべてのモードで同じ結果を出す。これはテストで保証する（§18.2）。
-- Phase 1 で実装するのは `Source` と `Finalize` だけである。それでも経路自体は Phase 1 から通しておく。
+- Phase 1 で実装するのは `Source` と `Finalize` だけである。それでも経路自体は Phase 1 から通しておく。v0.5 で `EaseBakeStage` を標準ステージに足した（`LayerFlatten` の後、`FootIkStage`（Derived、0）の前。全モードで実行）。
 
 ### 6.2 ManagedPlayableGraph
 
@@ -454,6 +454,19 @@ flowchart LR
 - サンプリングのきっかけは、再生ヘッドの移動、`DocumentChanged`、上書きバッファの変更である。Scene の再描画は 1 フレームに 1 回までにまとめる。
 - 再生は `EditorApplication.update` で実時間を進める。遅れたらフレームを飛ばす（P1-PRV-03）。
 - プレビューの OFF（P1-PRV-06）は、出力のウェイトを 0 にした状態でサンプリングして初期値を表示する。
+
+### 6.5 イーズ（緩急）の評価と焼き込み（v0.5、IM3）
+
+キーの右の区間ごとの時間の進み方（緩急）は、編集モデルでは `Key.Ease`（`KeyEase`）として保ち、保存する `.anim` にはコンパイルのときにサンプリングして追加キーに焼く。
+
+- **データ**: `EaseKind` は `None` / `CubicBezier` / `Hold`。名前付きのプリセット（`EasePresets`: Linear、Sine / Quad / Cubic / Back / Bounce（近似）の In・Out・InOut、Hold）は 4 点ベジェの値の表で、`EaseKind` に Preset は足さない。`KeyEase.Sanitized()`（x を 0..1、y を ±3）、`Reversed()`（区間の反転）を持つ。
+- **評価**: `CurveEvaluator.EvaluateSegment` が、左キーに Ease があれば区間の正規化時刻 t を `EaseMath.Remap(ease, t)` に置き換えてからエルミート（重み付きなら `WeightedBezier`）で評価する。X のベジェは `CurveEvaluator.SolveBezierParameter`（重み付き接線と共通の解法）で解く。左 out か右 in が無限大の区間は Constant で、ease は無視する。**値の評価は必ず `CurveEvaluator` / `Curve.Evaluate` / `CompiledCurve.Evaluate` を通す**（独自にエルミートを計算すると ease を無視する）。
+- **`EaseBakeStage`**（`StandardStages.cs`、`IBakeStage`）: `BakePhase.Derived`、`OrderInPhase = -100`（Foot IK の 0 より前、`Finalize` より前）。全モード（Preview / Save / Export）で実行する。`DocumentCompiler.CreateDefault` が標準で追加し、`EditSession` の拡張ステージの収集からは除外する。プレビューも同じステージを通るので、プレビューと保存結果は一致する。
+- **焼き込み**（`EaseBaker`、純粋）: 誤差の許容は 0.5%（`tolerance × max(カーブのキー値の幅, 区間の値の幅, 1e-4)`）。区間を二分し、1/8 刻みの 7 点で誤差が許容に入るまで細かくする（最大 128 分割 = 追加キーは 1 区間 127 個まで）。追加キーは Free の接線で、焼いた区間の両端のキーは接線を Free に固定し、その側の重みを外す（後段の `UpdateAllTangents` で値が変わらないように）。出力のキーの Ease は常に None。Hold は追加キー無しで、左キーの out を +∞ にする。クォータニオンの成分（RootQ など）は、キーの時刻が揃っていれば全成分のサンプルの和集合で焼く（`Finalize` の符号連続化が壊れない）。
+- **`FinalizeStage.CheckEase`**（警告 `compile.easeUnsupported`）は、`EaseBakeStage` を含まない構成のために残した。標準の構成では出ない。
+- **編集モデルへは戻さない**: 焼いたキーは出力専用。`.anim` を取り込むと焼いたキーは普通のキーとして見える。キー削減（`ReduceOperation`）は編集モデルのキーを `CurveEvaluator`（ease を含む）の値と比べるので、焼いたキーを削ることはない。接線を再計算する処理（`UpdateAllTangents`）は Ease に触れない。
+- **カメラなど別アセットへ書き出すとき**は、`EaseBaker.Bake(keys, tolerance)` を直接使える（ease が無ければ null）。
+- **階段表示（作業モード）**は `DocumentCompiler` の外で、`PreviewClipBuilder` が `CompiledClip` を階段化する（`CompiledCurve.ToStepped()`。キー 0〜1 個またはすでに階段のカーブは同一インスタンスを返す）。`EaseBakeStage` の出力に対してかけるので、焼いたキーも一括して階段になる。計画にあった「`DocumentCompiler` のステップを別のキャッシュ軸にする」は、`CompileMode` や `IBakeStage` を増やすとステージの契約に影響する一方、実際のコストは書き込み側にあったため採らなかった（ADR-17）。
 
 ---
 
@@ -848,6 +861,69 @@ v0.4（R3）:
 - **用語集**: `glossary.<用語>`（`L10nTable`。Core の設定ページからも使うため）。関係するツールチップの後ろに `L10n.WithTerms` / `L10n.GetWithTerms` で足す。用語の一覧は `UiText.GlossaryTerms`。
 - `L10n.TryGetEntry(key, out ja, out en)`（フォールバックなし）で、ja と en がそろっていることと、書式の `{n}` が一致することをテストで確かめる。
 
+### 11.7 カーブビューとドープシート（v0.5、IM1・IM2・IM3・IM10）
+
+`CurveView` は要素の組み立てと描画だけを持ち、状態・入力・計算を分けた（`UI/Window/`）。
+
+| 型 | 役割 |
+|---|---|
+| `CurveViewState`（`ViewportState.CurveView`、Model） | 表示の状態。固定したトラック（`Pinned`）、非表示（`Hidden`）、ソロ（`Solo`）、正規化（`Normalize`）。ドメインリロードをまたぐが、ドキュメントには保存しない。`ResolveCandidates` / `ResolveVisible`（上限 `MaxVisibleTracks` = 32） |
+| `CurveViewModel` | 表示するトラック（`Tracks`: 色、値の対応 `Map`）、縦軸（`Axis`、`FitMode`）、選んだキーの接線ハンドル（`Handles`）、ドラッグ中のプレビュー（`Drag`、`Marquee`）。`Update(document, viewport, plotSize)` を描画とポインター押下のたびに呼ぶ。縦軸のフィットは入力（`Revision`、左端、ppf、幅、fps、表示トラック、正規化）が同じなら前回の範囲を再利用する（`FitToCurvesCached`）。標本の刻みは `EffectiveSampleStepPixels(n)`（8 本まで 2px、以降は本数に応じて最大 8px） |
+| `CurveInputHandler` | ポインター、ホイール、キー、メニュー（`BuildMenu()`、`BuildTangentMenu()`）。編集は `KeyEditCommands` / `KeyOperations` を `PanelContext` 経由で呼ぶ |
+| `CurveViewMath`（純粋） | `CurveAxis`（値 ⇄ y）、`TrackValueMap`（正規化）、`HandleOffset` / `SlopeFromHandle` / `WeightFromHandle`、`IsOvershoot`、`NearestPoint` |
+| `KeyEditCommands` | ドープシートとカーブビューが共有するキー編集（コピー、貼り付け、複製、整列、反転、繰り返し、伸縮、削除、`MoveSelectedWithValue`、接線モード、`SetEaseSelected`、`SetKeyValue`）。操作後に選択を選び直す |
+| `KeyEditShortcuts.Attach` | `Ctrl+C` / `Ctrl+V` / `Ctrl+D` を、フォーカスのある `TimelineView` / `CurveView` だけに付ける（KeyDown と Unity の Copy / Paste / Duplicate コマンドの両方。二重実行を防ぐ）。Scene のポーズのコピー（§11.4）とは文脈で分かれる |
+| `DopeSheetMath`（純粋） | 矩形選択（`KeysInRect`、`Combine`）。キーの時刻順なので範囲を過ぎたら打ち切る |
+| `EasePanel` / `EasePanelMath` | カーブビューに常駐する 4 点ベジェのパネル（§6.5）。選んだキーの右の区間のイーズを 2 つの丸のドラッグで編集し（同じ `interactionId` で Undo 1 件）、プリセットのボタンと畳むボタンを持つ |
+
+**拡張の入口**（`CurveView`）:
+
+- `OverlayHost`: プロットの全面に重なる要素。既定はポインターを受けない。パネルは `pickingMode = Position`、`position: absolute` で置く（`EasePanel` が使う）。
+- `PointerDownHook`: 左ボタンを押したとき、既定の処理より先に呼ばれる。true で既定の処理を止める。
+- `Drawing`: `Painter2D` と `CurveViewModel` を渡して描画を足す（再生ヘッドの後に呼ばれる）。座標は `Axis`、`Scale`、`Fps`、`Tracks[i].Map` から。
+
+接線の編集は `KeyOperations.SetTangents`（同じ `interactionId` の連続実行は Undo 1 件）。`Reverse` / `Repeat` / `MoveWithValue` / `SetEase` も `KeyOperations`（Core）にあり、UI は薄い。ルーラーは入力（左端、ppf、幅、`Revision`、選択トラック）が同じなら目盛りを作り直さず（`RulerElement.UpdateLabels`）、キー帯は見えているキーだけを調べる。**ルーラーやフィットのキャッシュに新しい入力（レイヤーのカーブなど `Revision` に出ないもの）を足すときは、鍵にも足すこと。**
+
+優先度は UI_UX_PLAN.md §5。カーブビューは「詳細」だが、作業モードが仕上げのときは既定で開く（`WorkModeViewRules`）。
+
+### 11.8 軌跡（`Features/Trail/`、IM4）
+
+- `TrailController`（セッションごと。`Tick()`）が、対象（`TrailTarget`: Humanoid は `TrailBone`、Generic はパス）ごとに `TrailLine`（クリップ全長の位置の配列とフレームごとの世代）を持つ。`TrailCache` は `Validate(revision)` と `DocumentChanged` / `DocumentReplaced` で世代を進めるだけで値を捨てない（古い値を描き続け、作り直した順に差し替える）。
+- 作り直しは `TrailUpdater`（時間の予算つき。`OnionSkinUpdater` と同じ形。既定 3 ms）が、現在フレームに近い順に行う。Humanoid は `HumanoidPoseSampling.SampleInto` と 1 つの `ArrayPoseWorkspace` でアバターに触れずに計算し、Generic は `PreviewDriver.Sample`（再生中とプレビュー OFF のときは待つ）。現在フレームの点だけは、Pending / Interaction の仮ポーズを重ねて `ChannelOverrideBuffer.Changed` のたびに作り直す。
+- 純粋な計算は `TrailPlanning`（範囲、フレームの順序、速さ、色、最近傍の選択）。UI は `TrailState`（ON/OFF は SessionState、`duringSceneGui` で入力）、`TrailOverlay`（`ISceneOverlay`、Order 70）、`TrailToolbarItem`、`TrailPanelSection`（オニオンスキンのパネルの末尾）、`TrailTool`。キーの点のドラッグは `IkDragOperation` に委ねる。
+
+### 11.9 ポーズライブラリと磨く（IM5・IM6・IM8）
+
+**ポーズライブラリ**（`Core/Operations/PoseLibraryOperations.cs`、`Features/PoseLibrary/`）:
+
+- 形式は `.denpose`（JSON、`JsonUtility`。`DenPoseFile`: `version`、`name`、`tags`、`favorite`、`humanoid`、`parts`、`entries`（`c` = `ChannelId.ToStableString()`、`v` = 値）、`thumbnailPng`（Base64））。保存先・名前の形式・サムネイルの大きさは `DenAniProjectSettings`（`PoseLibraryFolder`、`PoseNamePattern`、`PoseThumbnailSize`）。部位は `PoseParts`（Flags）と `PosePartsUtil.Classify`。
+- 適用は `Prepare`（部位の限定、左右反転、このアバターに無いものの除外 → `PoseApplyPlan`）と `PoseBlend.Blend`（強さ）。`PoseLibraryApply.Prepare` / `Apply` / `ApplyPlan` がセッションに書く。一覧の絞り込みは `PoseLibraryQuery`。
+- `AvatarSnapshot.Capture(root, AvatarSnapshotOptions)`（`Core/Preview`）: アバターを背景透過の小さな画像として撮る（一時のレイヤー 31 に移して他のオブジェクトを写さず、必ず戻す。失敗は null）。カメラの姿勢の指定（`UseCameraPose`）もできる。ポーズのサムネイルとカメラの静止画で共通。
+
+**中割りと取り込み**（`Core/Operations`）: `InbetweenOperation` は `IInbetweenChannelSet`（`HumanoidInbetweenSet`、`GenericInbetweenSet`、`BlendShapeInbetweenSet`。`InbetweenChannelSets.Standard`）ごとに対象を集め、補間は `ChannelBlend.Interpolate`（4 成分がそろったクォータニオンは slerp）。部位は `PoseParts`。`ClipImportOperation.Build` / `Run` は `ClipReader` で別クリップを読み、チャンネルの同一性で対応させて貼る（Hips の位置合わせ、前後のブレンド、1 Undo）。
+
+**磨く**（`Features/Polish/`、パネル `PolishPanel`、「整える」グループ、Order 125）: `OverlapOperation`（オーバーラップとドラッグ）、`LoopFitOperation`、`SmoothOperation`（滑らかに / ノイズの除去）はいずれも `Compute(doc, settings, …)` が `PolishResult`（変わるトラックの前後のキー列、最大の変化、警告）を返し、`PolishCommon.BuildCommand` が 1 つの `SetKeysCommand`（1 Undo）にする 2 段構成。評価は `Curve.Evaluate`（ease を含む）、キーの加工は `WithValue`（Ease を引き継ぐ）、新しく作るキーは Ease None。保護区間（`denani.protected`）は動かさない。`LoopFitLauncher : ILoopFitLauncher` が VRC のループ検査（§11.10）の警告からの導線になる。
+
+### 11.10 VRC 連携の拡張とレイヤー編集（IM9・IM11）
+
+SDK 非依存の部分は Editor.Core（`Core/Vrc/`）と Features に、SDK の型を読む候補の列挙だけを Editor.VRC に置く（§13）。
+
+- **コントローラーへの配置**（`Core/Vrc/ControllerAssignment.cs`）: `ControllerCandidates.Collect(avatarRoot)`、`ListLayers` / `ListStates`、`AddState`（Write Defaults は既存ステートの多数派に合わせる）、`ReplaceClip`（BlendTree のステートは不可）。変更の前に `BackupService.BackupFile`（`BackupReason.Manual`）でバックアップし、失敗したら配置しない。`Undo.RecordObject` で Unity の Undo に載せ、アセットの保存はしない。UI は `VrcLinkPanel`（`denani.panel.vrcLink`、「書き出し」タブに埋め込み）。
+- **パラメータ名の表示**（`ParameterUsageFinder.Find(controller, clip, declared)`、`FormatMemo`）: 検査結果ではなく補助情報。
+- **検査**（`Core/Vrc/ClipChecks.cs` が `CompiledClip` だけを読んで計算、`Features/VrcChecks/ClipCheckValidators.cs` が `IValidator`）: `LoopEndValidator`（`clipcheck.loop`。Save、Export、Manual）、`EmoteValidator`（`clipcheck.emote`。Manual のみ）。`LoopChecks.Analyze(compiled).Mismatches` が差のあるチャンネルを返す。**`ValidationStage.Manual`**（`Core/Extensibility/Validation.cs`、`All` には含めない）は、保存・書き出し・開始では自動で実行せず、VRC チェックのパネルの実行だけで動く段。`VrcCheckRunner` は検査器の ID の接頭辞に `clipcheck.` を足し、`HasChecks`（実行できる検査器があるか。SDK が無くてもパネルが出る）を持つ。
+- **表情と手の形**（`Features/VrcLink/`）: `ExpressionStart`（BlendShape の一覧、キーを打つ）、`GesturePresets`（VRChat の 8 つの手の形の指の Muscle）。パネルは `VrcExpressionPanel`（BlendShape タブに埋め込み）。
+- **編集対象のレイヤー**（`Core/Session/EditLayerTarget.cs`）: タイムラインとカーブビュー（Editor.UI）は Features を参照できないので、契約を Core に置く。`IEditLayerTarget`（`ActiveLayerId` / `IsBase`、`Layers`（`EditLayerInfo`）、`Changed`、`SetActiveLayer`、`GetChannels` / `TryGetCurve`、`SetCurve(channel, curve, interactionId)`、`SetKeys`）を `EditLayerTargets.Get(session)` で取得する（セッションごとに 1 つ。実装が無ければ null）。実装は `Features/Layers/LayerEditTarget.cs`（`[DenAniExtension]` のファクトリ `LayerEditTargetFactory`）。タイムライン・カーブビューへの接続は `UI/Window/LayerEditView.cs`（レイヤーのカーブを通常のトラックとして並べた表示用ドキュメントを作り、キー操作の結果の差分を `SetCurve` に変換。`PanelContext.EditDocument` / `IsEditingLayer` / `RunEdit`）で行う（`Handoff/IM11-timeline.md`）。重みのカーブは仮想チャンネル `EditLayerTargets.WeightChannel`。編集対象がベース以外のとき、レイヤーのトラックの値は「レイヤー自身の値」で Additive やウェイト 1 未満では合成後の見た目と一致しないことを表示する。
+- **レイヤーの UI**（`Features/Layers/`）: `LayerStatus`（`KindOf`: Active / Muted / SoloElsewhere / ZeroWeight）、`PoseBlendPreview`（`Begin` / `Update`（ウェイトを往復しても積み重ならない）/ `Cancel` / `Commit` / `Keep`）、`PoseBlendSection`、`IPoseBlendSource`（`Id`、`LabelKey`、`Order`、`IsAvailable`、`CreateInput` → `IPoseBlendInput`。標準は別のフレーム、別のクリップのフレーム、コピーしたポーズ。実装は共有なので状態は `IPoseBlendInput` に持つ）、`LayerFlattenPreview.Compute`（`FlattenPreviewSection`）。
+
+### 11.11 カメラと撮影（`Features/Camera/`、IM12）
+
+名前空間は `Features.CameraWork`（`UnityEngine.Camera` との衝突を避けるため）。
+
+- **`CameraRigExtension`**（`IDocumentExtension`、typeId `camera.rig`、schema 1）: 注視点 XYZ、距離、回転（オイラー角 XYZ）、視野角の 8 本のスカラーの `Curve`。キーは常に全カーブの同じ時刻にあり、要素（`CameraElement`: Focus / Distance / Rotation / FieldOfView）ごとにキーの `Ease`（§6.5）を別々に持つ。評価は `Curve.Evaluate`（ease を含む）。ジャーナルに載る。**アバターのクリップには書き出さない**（コンパイラは拡張を見ない）。回転は成分ごとの補間（slerp ではない）で、打つたびにキー間が 180 度を超えないよう連続化する。`CameraPose`: `Position = Focus - Rotation * forward * Distance`。編集は `FeatureUi.SetExtension`（`SetExtensionCommand`）なので 1 操作 1 Undo。
+- **プレビュー**: `CameraRigOverlay`（`ISceneOverlay`、Order 60。錐台、注視点、経路、キーの位置）、`CameraPreview`（Game ビューの確認は HideAndDontSave のカメラを Edit Mode 中だけ作る。`TryFromSceneView`、`AlignSceneView`）。
+- **撮影**: `CameraStill` / `CameraRender`（1 枚。アバターだけなら `AvatarSnapshot.Capture`）、`CameraRecorder`（`[InitializeOnLoad]`。`PlayPreviewService.Start`（§14.4、ウォームアップは P2-PB-05）で Play Mode に入り、`Time.captureFramerate` を固定して「撮る → 次の時刻へ `Scrub`」を繰り返す。状態 `CameraRecordJob` は SessionState の JSON でドメインリロードを越え、カメラのキーは開始時に JSON で渡す）。`RecorderBridge` は Unity Recorder（任意の依存）をリフレクションで使い（asmdef は増やさない）、失敗したら自前の連番 PNG に切り替える。
+- UI は `CameraPanel`（`IPanelProvider` + `IPanelCategory`、「出力」グループ、Order 170）。Timeline のカスタムトラック、`ITrackPresenter`、別アセットへの書き出し（`EaseBaker.Bake` の経路は未接続）は未実装（§17）。
+
 ---
 
 ## 12. 永続化
@@ -880,6 +956,7 @@ v0.4（R3）:
 [Serializable] class ExtensionDto { public string typeId; public int version; public string json; }
 ```
 
+- **スキーマ 2（v0.5）**: `RecoveryJournalDto.CurrentSchemaVersion` = 2。キーの `ek`（`EaseKind`: 0 = None、1 = CubicBezier、2 = Hold）と `ex1..ey2`（4 点ベジェの制御点）は既存のフィールドをそのまま使う。1 → 2 の移行 `EaseActivationMigrator`（`JournalSerializer.BuiltInMigrators`）で、評価に使われていなかった旧版の ease を `ek:0` に戻し、見た目を変えない。拡張の追加（`camera.rig` など）は `ExtensionDto` の `typeId` と `version` で行い、スキーマは上げない。
 - `ChannelId` は安定した文字列で表す（例: `muscle:Left Arm Down-Up`、`root:T.x`、`bind:<path>|<typeName>|<property>`）。Muscle は、インデックスではなくクリップ名で保存する。
 - 拡張は `typeId`（`[DenAniTypeId]`）と `version` で識別する。知らない `typeId` は読み飛ばして警告し、生の JSON を保持する。
 - 移行は `IJournalMigrator { int From { get; } int To { get; } string Migrate(string json); }` を連鎖させて行う（外部の JSON ライブラリには依存しない）。
@@ -897,8 +974,11 @@ v0.4（R3）:
 | `PhysBoneAnimatedValidator` | `IValidator` | アニメーションされる Transform と、`VRCPhysBone` の影響範囲を突き合わせる。修正は `Undo.RecordObject` を使う | 2 |
 | `ControllerWdScanner` | `IValidator` | 全レイヤーで WD の混在を検査する | 2 |
 | `EmulatorGuard` | `IPlayPreviewHook` | Play Mode プレビューの間だけ、エミュレータ系コンポーネントを無効にする | 2 |
+| `VrcControllerCandidateProvider`（`VrcLinkExtensions.cs`） | `IControllerCandidateProvider` | Playable Layers（`customizeAnimationLayers` が有効なもの）のコントローラーを、配置の候補に加える | 2 |
+| `VrcExpressionParametersProvider` | `IExpressionParametersProvider` | Expression Parameters の宣言を渡し、使うパラメータの注記に使う | 2 |
 
 - 書き出しプロファイルと WD 支援は SDK を必要としないので、Editor.Core に置く。
+- **v0.5**: コントローラーへの配置、パラメータ名の表示、ループとエモートの検査、表情の開始と手の形は SDK を必要としないので、`Core/Vrc/`（`ControllerAssignment`、`ParameterUsageFinder`、`ClipChecks`）と Features（`VrcChecks`、`VrcLink`）に置く（§11.10）。
 - VRC モジュールは UI を参照しない。検査結果は、標準の「検査」パネル（`IValidator` の結果を一覧表示する）に出る。
 
 ---
@@ -916,6 +996,11 @@ v0.4（R3）:
 | Colliders | `ContactSettingsExtension`（床の高さ、レイヤーマスク、カプセルの調整値） | — | コライダの可視化オーバーレイと調整ツール | `SceneColliderContactProvider` |
 | PlayPreview | — | — | 再生パネル | `Suspend(PlayPreview)` を使う。`IPlayPreviewHook` を呼ぶ |
 | FBIK | `FbikSettingsExtension`（剛性、除外ボーン） | — | `FbikTool`（`ISceneTool`）、重心オーバーレイ | `XpbdBodySolver` は IK アセンブリにある |
+| Trail | — | — | `TrailOverlay`（`ISceneOverlay`、Order 70）、`TrailToolbarItem`、オニオンスキンのパネルの「軌跡」 | `TrailController`（世代つきのフレーム単位キャッシュ、時間予算付きの作り直し。§11.8） |
+| PoseLibrary | — | — | パネル「ポーズ集」（作るグループ） | `.denpose`、`PoseLibraryApply`（§11.9） |
+| Polish | — | — | パネル「磨く」（整えるグループ） | `OverlapOperation`、`LoopFitOperation`、`SmoothOperation`、`ILoopFitLauncher` の実装（§11.9） |
+| VrcLink | — | — | `VrcLinkPanel`、`VrcExpressionPanel`（埋め込み） | `ExpressionStart`、`GesturePresets`（§11.10） |
+| Camera（`CameraWork`） | `CameraRigExtension`（typeId `camera.rig`） | — | `CameraPanel`（出力グループ）、`CameraRigOverlay`（`ISceneOverlay`） | `CameraRecorder`、`RecorderBridge`、`CameraStill`（§11.11） |
 
 ### 14.1 Layers の評価
 
@@ -925,6 +1010,7 @@ v0.4（R3）:
 ### 14.2 OnionSkin
 
 - 対象の時刻ごとに、`AnimationMode` でサンプリング → `BakeMesh` → 現在時刻を再サンプリング、の順で処理する。結果は時刻とドキュメントの世代番号でキャッシュする。作り直しは 1 フレームあたり時間予算（例 4 ms）の範囲で行う。
+- **v0.5（IM10）**: ドキュメントの世代が変わったとき、全スナップショットを捨てず「古い」印を付け（`OnionSkinCache.Validate(revision, keepStale: true)`）、計画内のフレームの姿勢の署名（全チャンネルのその時刻の値の FNV ハッシュ。`IOnionSkinSignatureSource`、`PreviewOnionSkinSampler` が実装）を比べて、同じなら印を外して使い回す。違うフレームだけ `BakeMesh` し直す。Passthrough カーブとオブジェクト参照のトラックがあるときは署名を作らず、常に作り直す。
 - 描画: `Graphics.DrawMesh(..., sceneCamera)`。シェーダはパイプライン固有の include を使わない Unlit の透明シェーダとし、Built-in と URP の両方で描かれるようにする。
 
 ### 14.3 Reduction
@@ -987,6 +1073,16 @@ sequenceDiagram
 | `IPanelProvider` / `IToolbarItemProvider` | Editor.UI | パネル、ツールバー | 全パネル |
 | `ISceneTool` / `ISceneOverlay` | Editor.UI | Scene ビューのツールと補助描画 | FK、IK、FBIK、オニオンスキン、重心 |
 | `ITrackPresenter` | Editor.UI | トラック行の表示の拡張 | 仮想リグ、カメラ |
+| `IInbetweenChannelSet`（`InbetweenContext`） | Editor.Core | 中割りの対象チャンネルの集合と補間 | Humanoid、Generic、BlendShape（`InbetweenChannelSets.Standard`） |
+| `IPoseBlendSource` / `IPoseBlendInput` | Editor.Features（Layers） | ポーズブレンドの入力元の選択肢（実装のインスタンスは共有、状態は `IPoseBlendInput`） | 別のフレーム、別のクリップのフレーム、コピーしたポーズ（ポーズライブラリは未接続） |
+| `ILoopFitLauncher`（`LabelKey`、`Launch(session, channels)`） | Editor.Core（`Core/Vrc/ClipChecks.cs`） | VRC のループ検査の結果から「ループ合わせ」を起動する | Polish の `LoopFitLauncher` |
+| `IEditLayerTarget`（`EditLayerTargets.Get(session)`、`IEditLayerTargetFactory`） | Editor.Core（`Core/Session`） | タイムライン・カーブビューが編集対象のレイヤーを扱う（UI が Features を参照せずに済む） | Layers の `LayerEditTarget`（UI の接続は後続の統合） |
+| `IControllerCandidateProvider` | Editor.Core（`Core/Vrc`） | コントローラーへの配置の候補（Playable Layers など） | Editor.VRC の `VrcControllerCandidateProvider` |
+| `IExpressionParametersProvider` | Editor.Core（`Core/Vrc`） | Expression Parameters の宣言の取得 | Editor.VRC の `VrcExpressionParametersProvider` |
+| `IOnionSkinSignatureSource`（`TryGetSignature(frame, out sig)`） | Editor.Features（OnionSkin） | フレームの姿勢の署名。同じなら `BakeMesh` の結果を使い回す | `PreviewOnionSkinSampler` |
+| `ITrailFrameSampler` | Editor.Features（Trail） | 軌跡のフレームのサンプリング（テストで差し替える） | Humanoid / Generic のサンプラー |
+| `ValidationStage.Manual`（`IValidator` の実行の段） | Editor.Core | 保存・書き出し・開始では自動で実行せず、VRC チェックのパネルの実行だけで動く検査 | `EmoteValidator` |
+| `CameraRigExtension`（`IDocumentExtension`、typeId `camera.rig`） | Editor.Features（CameraWork） | 注視点カメラ（拡張の例。アバターのクリップには出さない） | — |
 
 - 登録は `TypeCache` と `[DenAniExtension]` 属性で行う。登録の結果（どの拡張が有効か）は、デバッグ用の「拡張一覧」ビューで確認できる。
 
@@ -997,9 +1093,9 @@ sequenceDiagram
 | 機能 | 置き場所 | 設計の要点 |
 |---|---|---|
 | MMD 仮想リグ | `Editor.Features.MmdRig` | `MmdRigExtension`（仮想トラック）＋ `VirtualRigStage`（`BakePhase.VirtualRig`）＋ `ITrackPresenter` ＋ `ISceneTool`。足 IK の焼き込みには IK アセンブリのソルバを使う。仮想トラックはセッション内だけに持つ |
-| 4 点ベジェ補間 | Model（予約済みの `KeyEase`）＋ `Finalize` ステージ | `CurveEvaluator` に ease の評価（時間の再マップ）を実装する。`Finalize` で、許容誤差付きのエルミート近似に変換する。`Key` の形式は変わらない |
-| カメラ | `Dennokoworks.DenAni.Runtime`（新設）＋ `Editor.Features.Camera` | アバターとは別の GameObject の `DenAniCameraRig` を、Timeline のカスタムトラックで駆動する。Cinemachine は使わない |
-| 動画撮影 | `Editor.Features.Capture`（`DENANI_RECORDER`） | PlayPreview（§14.4）を土台にする |
+| 4 点ベジェ補間 | Model（`KeyEase`）＋ `EaseBakeStage`（Derived） | **v0.5 で区間のイーズとして実装済み（§6.5）**。`CurveEvaluator` が ease を評価し、`EaseBakeStage` が許容誤差付きで追加キーに焼く（計画の `Finalize` ではなく Derived）。残るのは、チャンネル別の指定（MMD 式の X/Y/Z 移動、回転ごと）と、カメラの別アセットへの書き出し |
+| カメラ | `Dennokoworks.DenAni.Runtime`（新設）＋ `Editor.Features.Camera` | アバターとは別の GameObject の `DenAniCameraRig` を、Timeline のカスタムトラックで駆動する。Cinemachine は使わない。**v0.5: 入口を実装済み（§11.11）**: `Features.CameraWork` の `CameraRigExtension`（typeId `camera.rig`）、Scene / Game ビューのプレビュー、パネルでの編集。Runtime アセンブリと Timeline のカスタムトラックは未実装 |
+| 動画撮影 | `Editor.Features.Capture`（`DENANI_RECORDER`） | PlayPreview（§14.4）を土台にする。**v0.5: 入口を実装済み**: `CameraRecorder`（連番 PNG）、Recorder はリフレクションで任意に使う（`DENANI_RECORDER` の条件付きアセンブリは作らず、`Features.CameraWork` に置いた。§11.11） |
 | ニューラル IK | `Editor.Features.Inference.*`（バックエンドごとの条件付き asmdef）または外部プロセス | `IPosePriorSolver` を実装する。出力は `IChannelOverrideSink` に書くだけ |
 | リターゲットの比較 | `Editor.Features.Retarget` | 2 体目用の `ManagedPlayableGraph` と変換器 |
 
@@ -1071,6 +1167,7 @@ NFR-TEST-03 の組み合わせを、リリースの前に手動で回す。
 | ADR-14 | **後続フェーズのデータは `IDocumentExtension` に置き、Model には汎用の概念（`RangeMarker`、予約済みの `KeyEase`）だけを持たせる** | `ClipDocument` に P2・P3 のフィールドを直接足す案: Model が後続フェーズの概念で肥大化する |
 | ADR-15 | **純ロジック層（Model / Humanoid / IK）を別アセンブリにし、`UnityEditor` 非参照をテストで強制する** | ルールだけで守る案: いずれ破られる。asmdef の設定で禁止する案: 技術的にできない |
 | ADR-16 | **復旧ジャーナルは型 ID とスキーマのバージョンを持つ DTO にする** | `[SerializeReference]` の JSON をそのまま書く案: クラス名を変えたときに、クラッシュ復旧ができなくなる |
+| ADR-17 | **イーズは編集モデルの `Key.Ease` に保ち、`EaseBakeStage`（Derived）で出力専用の追加キーに焼く。階段表示は `DocumentCompiler` の軸にしない** | イーズ非対応にして接線で近似する案: 再現性が下がる。`Finalize` で焼く案: 符号連続化との順序が崩れる。階段を `CompileMode` の軸にする案: ステージの契約が増え、実際のコスト（書き込み）は減らない |
 
 ---
 
@@ -1124,3 +1221,22 @@ NFR-TEST-03 の組み合わせを、リリースの前に手動で回す。
 | `SceneUiText` と設定ページの文字列を `UiText` / `L10nTable` に統合した（キー名は変えていない） | 文字列の置き場所を 1 つにし、ja / en の検査を 1 か所でするため | §11.6、Handoff/R3.md |
 
 各作業単位の詳しい逸脱は `Docs/Impl/Handoff/WP<n>.md` と `Docs/Impl/Handoff/R<n>.md` を参照。
+
+### v0.5（機能改善 IM1〜IM12 の反映）
+
+| 差分 | 理由 | 反映先 |
+|---|---|---|
+| `EaseBakeStage`（Derived、-100）を標準ステージに足し、`KeyEase` の評価と焼き込みを実装した（`Finalize` ではなく Derived で焼く。ジャーナルのスキーマを 2 に） | 区間ごとの緩急を、プレビューと保存で一致させたまま `.anim`（エルミートだけ）に載せるため。`Finalize` に置くと符号連続化との順序が崩れる | §6.5、§12.2、ADR-17、Handoff/IM3.md |
+| `EaseKind` に `Hold` を足し、プリセットは 4 点ベジェの値の表（`EasePresets`）にした | 階段を追加キー無しで表すため。`Preset` の種別を足すとデータの形が増えるため | §6.5、Handoff/IM3.md |
+| カーブビューを `CurveViewModel` / `CurveInputHandler` / `CurveViewMath` / `KeyEditCommands` に分け、`ViewportState.CurveView` を足した | 複数カーブ、接線ハンドル、ドープシートとの編集の共有のため | §11.7、Handoff/IM1-IM2.md |
+| 階段表示は `DocumentCompiler` の軸にせず、`CompiledCurve.ToStepped()` が同一インスタンスを返す形で最適化した | コストは書き込み側にあり、`CompileMode` や `IBakeStage` を増やすとステージの契約に影響するため | §6.5、ADR-17、Handoff/IM10.md |
+| VRC 連携の SDK 非依存部分を `Core/Vrc/` と Features に置き、Editor.VRC は候補の列挙（`IControllerCandidateProvider`、`IExpressionParametersProvider`）だけにした | テストアセンブリと Features は VRC を参照できないため（v0.3 の方針の延長） | §11.10、§13、Handoff/IM9-IM11.md |
+| `ValidationStage.Manual` を足した | エモートの検査は Action レイヤーのエモートかどうかが分からないので、自動実行にできないため | §11.10、Handoff/IM9-IM11.md |
+| `IEditLayerTarget` を Core に置き、UI は表示用ドキュメント（`LayerEditView`）を介して既存のキー操作をそのまま使う | Editor.UI は Features を参照できないため。既存のキー操作は `TrackId` 前提のため | §11.10、Handoff/IM9-IM11.md |
+| 軌跡のキャッシュは `OnionSkinCache` の再利用ではなく、世代つきのフレーム単位の独自キャッシュにした | 古い値を描き続けて線が消えないようにするため | §11.8、Handoff/IM4.md |
+| オニオンスキンに姿勢の署名（`IOnionSkinSignatureSource`）を足し、世代が変わっても同じ姿勢のフレームの `BakeMesh` を使い回す | 1 つのキーの編集で全フレームを作り直さないため | §14.2、Handoff/IM10.md |
+| `AvatarSnapshot`（Core/Preview）をポーズのサムネイルとカメラの静止画で共有した | 撮影のコードを 1 つにするため | §11.9、§11.11、Handoff/IM5-IM6.md |
+| カメラは `Features.CameraWork`（`Features.Camera` ではない）、`Dennokoworks.DenAni.Runtime` と Timeline のカスタムトラックは作らず、`IDocumentExtension`（`camera.rig`）と Scene / Game ビューのプレビューで入口を作った | 名前の衝突と、IM12 の範囲（Q5: 注視点カメラと連番出力まで）のため | §11.11、§17、Handoff/IM12.md |
+| IK のねじれの分配（`LimbTwist`）を IK アセンブリに足し、`EffectorGoal.TwistShare` で渡す | WP2 の「ねじれが表せず収束しない」制限を解消するため | Handoff/IM7.md |
+
+各作業単位の詳しい逸脱は `Docs/Impl/Handoff/IM*.md` も参照。
