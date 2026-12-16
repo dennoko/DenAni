@@ -498,8 +498,8 @@ namespace Dennokoworks.DenAni.Editor.UI
                 "Always show the elbow/knee poles, the look-at target and the hips IK handle. When off, they show while Alt is held.");
             R("ui.scene.overlay.otherTools", "その他のツール", "Other Tools");
             R("ui.scene.overlay.tool.tooltip", "{0} を有効にします。もう一度押すとポーズツールに戻ります", "Turn on {0}. Press again to return to the Pose tool.");
-            R("ui.scene.overlay.noSession", "セッションがありません。Tools > DenAni > Animation Editor でアバターを選んで始めます",
-                "No session. Open Tools > DenAni > Animation Editor and pick your avatar to start.");
+            R("ui.scene.overlay.noSession", "セッションがありません。dennokoworks > DenAni でアバターを選んで始めます",
+                "No session. Open dennokoworks > DenAni and pick your avatar to start.");
 
             // ホバーの表示
             R("ui.scene.state.keyed", "キーあり", "Keyed");
@@ -537,8 +537,8 @@ namespace Dennokoworks.DenAni.Editor.UI
             R("ui.scene.notice.nothingToCopy", "コピーするボーンを選んでください", "Select bones to copy.");
 
             // タイムライン HUD
-            R("ui.scene.hud.noSession", "セッションがありません。Tools > DenAni > Animation Editor でアバターを選んで始めます",
-                "No session. Open Tools > DenAni > Animation Editor and pick your avatar to start.");
+            R("ui.scene.hud.noSession", "セッションがありません。dennokoworks > DenAni でアバターを選んで始めます",
+                "No session. Open dennokoworks > DenAni and pick your avatar to start.");
             R("ui.scene.hud.first.tooltip", "先頭のフレームへ移動します", "Go to the first frame.");
             R("ui.scene.hud.prevKey.tooltip", "前のキーへ移動します。仕上げでは選んだボーンのキーが対象です（ショートカット: Alt+,）",
                 "Go to the previous key. In Refine, the selected bones' keys are used (Shortcut: Alt+,).");

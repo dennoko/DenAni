@@ -115,6 +115,7 @@ namespace Dennokoworks.DenAni.Editor.UI.Scene
                 values = ComputeGenericBoneReset(session.Document, path, session.Avatar != null ? session.Avatar.InitialValues : null, session.Overrides);
             }
             if (values.Count == 0) return 0;
+            using var record = session.Overrides.Record();
             session.Overrides.SetPending(values);
             return values.Count;
         }

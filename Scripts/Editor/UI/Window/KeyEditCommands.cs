@@ -30,13 +30,43 @@ namespace Dennokoworks.DenAni.Editor.UI.Window
             return n;
         }
 
+        /// <summary>frame にあるすべてのトラックのキー（選択や表示の絞り込みに関係なく）。</summary>
+        public static List<KeyRef> KeysAtFrame(IReadOnlyClipDocument document, int frame)
+        {
+            var keys = new List<KeyRef>();
+            if (document == null) return keys;
+            float fps = document.FrameRate;
+            float time = FrameMath.FrameToTime(frame, fps);
+            foreach (var track in document.Tracks)
+            {
+                int i = track.Curve.FindKeyIndex(time, 0.5f / fps);
+                if (i >= 0) keys.Add(new KeyRef(track.Id, track.Curve[i].Time));
+            }
+            return keys;
+        }
+
+        /// <summary>frame のキーをまとめてクリップボードへコピーする。キーが無ければクリップボードは変えない。コピーした数を返す。</summary>
+        public static int CopyFrame(PanelContext context, int frame)
+        {
+            var session = context?.Session;
+            if (session == null) return 0;
+            var document = LayerEditView.Document(session);
+            var keys = KeysAtFrame(document, frame);
+            int n = keys.Count > 0 ? context.Clipboard.Copy(document, keys) : 0;
+            context.Notify(n > 0 ? UiText.Format("ui.keys.frameCopied", frame, n) : UiText.Format("ui.keys.frameEmpty", frame));
+            return n;
+        }
+
         /// <summary>クリップボードのキーを再生ヘッドの位置へ貼り付け、貼ったキーを選ぶ。</summary>
-        public static bool PasteAtPlayhead(PanelContext context)
+        public static bool PasteAtPlayhead(PanelContext context) =>
+            context?.Session != null && PasteAtFrame(context, context.Session.Viewport.Time.CurrentFrame);
+
+        /// <summary>クリップボードのキーを frame へ貼り付け、貼ったキーを選ぶ。</summary>
+        public static bool PasteAtFrame(PanelContext context, int frame)
         {
             var session = context?.Session;
             if (session == null) return false;
             var clip = context.Clipboard.Data;
-            int frame = session.Viewport.Time.CurrentFrame;
             if (!context.RunEdit(KeyOperations.Paste(LayerEditView.Document(session), frame, clip))) return false;
             if (clip != null)
             {

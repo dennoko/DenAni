@@ -1,4 +1,6 @@
-﻿using System;
+﻿using Dennokoworks.DenAni.Editor.UI.Extensibility;
+using Dennokoworks.DenAni.Editor.UI.Window;
+using System;
 using Dennokoworks.DenAni.Editor.Core.Extensibility;
 using Dennokoworks.DenAni.Editor.Core.Lifecycle;
 using Dennokoworks.DenAni.Editor.Core.Operations;
@@ -77,6 +79,30 @@ namespace Dennokoworks.DenAni.Editor.UI
             Report(runtime, result);
             return result;
         }
+
+        // ---------------- コピーと貼り付け ----------------
+
+        /// <summary>キーのクリップボード（DenAni ウィンドウと Scene ビューのショートカットで共有する）。</summary>
+        public static KeyClipboard KeyClipboard { get; } = new KeyClipboard();
+
+        /// <summary>今のフレームのすべてのキーをコピーする（Alt+C）。コピーした数を返す。</summary>
+        public static int CopyFrameKeys(EditSession session, SessionRuntime runtime)
+        {
+            if (!CanRun(session, runtime)) return 0;
+            using var context = ClipboardContext(session, runtime);
+            return KeyEditCommands.CopyFrame(context, session.Viewport.Time.CurrentFrame);
+        }
+
+        /// <summary>コピーしたキーを今のフレームへ貼り付ける（Alt+V）。貼り付けたら true。</summary>
+        public static bool PasteFrameKeys(EditSession session, SessionRuntime runtime)
+        {
+            if (!CanRun(session, runtime)) return false;
+            using var context = ClipboardContext(session, runtime);
+            return KeyEditCommands.PasteAtPlayhead(context);
+        }
+
+        private static PanelContext ClipboardContext(EditSession session, SessionRuntime runtime) =>
+            new PanelContext(session, runtime, message => runtime?.Notify(new ValidationIssue(ValidationSeverity.Info, "ui.keys", message)), KeyClipboard);
 
         // ---------------- 時間 ----------------
 

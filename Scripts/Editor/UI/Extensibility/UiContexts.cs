@@ -153,6 +153,7 @@ namespace Dennokoworks.DenAni.Editor.UI.Extensibility
         public bool Run(OperationResult result, bool removePending = false)
         {
             if (Session == null || result == null) return false;
+            using var record = Session.Overrides.Record();
             bool executed = OperationRunner.Run(Session, result);
             if (executed && removePending && result.CommittedChannels != null) Session.Overrides.RemovePending(result.CommittedChannels);
             Report(result);

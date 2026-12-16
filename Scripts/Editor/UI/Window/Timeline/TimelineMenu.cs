@@ -29,6 +29,8 @@ namespace Dennokoworks.DenAni.Editor.UI.Window
         public const string InsertKey = "ui.timeline.insertFrames";
         public const string DeleteKey = "ui.timeline.deleteFrames";
         public const string KeyHereKey = "ui.timeline.keyHere";
+        public const string CopyFrameKey = "ui.timeline.copyFrame";
+        public const string PasteFrameKey = "ui.timeline.pasteFrame";
         public const string PrevKeyKey = "ui.timeline.prevKey";
         public const string NextKeyKey = "ui.timeline.nextKey";
         public const string ScaleKey = "ui.timeline.scaleSelection";
@@ -89,6 +91,20 @@ namespace Dennokoworks.DenAni.Editor.UI.Window
                 Key = KeyHereKey,
                 Label = UiText.Format(KeyHereKey, frame),
                 Invoke = () => TimelineCommands.KeyAtFrame(context, frame),
+            });
+            items.Add(new TimelineMenuItem
+            {
+                Key = CopyFrameKey,
+                Label = UiText.Format(CopyFrameKey, frame),
+                Enabled = KeyEditCommands.KeysAtFrame(context.EditDocument, frame).Count > 0,
+                Invoke = () => KeyEditCommands.CopyFrame(context, frame),
+            });
+            items.Add(new TimelineMenuItem
+            {
+                Key = PasteFrameKey,
+                Label = UiText.Format(PasteFrameKey, frame),
+                Enabled = context.Clipboard.Data != null,
+                Invoke = () => KeyEditCommands.PasteAtFrame(context, frame),
             });
             var tracks = KeyNavigation.ResolveTargetTracks(session.Viewport);
             items.Add(new TimelineMenuItem

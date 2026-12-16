@@ -55,6 +55,12 @@ namespace Dennokoworks.DenAni.Editor.UI
             R("ui.keys.copy", "キーをコピー（Ctrl+C）", "Copy keys (Ctrl+C)");
             R("ui.keys.paste", "再生ヘッドへ貼り付け（Ctrl+V）", "Paste at playhead (Ctrl+V)");
             R("ui.keys.duplicate", "複製…（Ctrl+D）", "Duplicate... (Ctrl+D)");
+            R("ui.timeline.copyFrame", "{0}F のキーをすべてコピー（Alt+C）", "Copy all keys at {0}F (Alt+C)");
+            R("ui.timeline.pasteFrame", "コピーしたキーを {0}F へ貼り付け（Alt+V）", "Paste copied keys at {0}F (Alt+V)");
+            R("ui.transport.copyFrame", "このフレームのキーをすべてコピー（Alt+C）", "Copy all keys at this frame (Alt+C)");
+            R("ui.transport.pasteFrame", "このフレームへキーを貼り付け（Alt+V）", "Paste keys at this frame (Alt+V)");
+            R("ui.keys.frameCopied", "{0}F のキーを {1} 個コピーしました", "Copied {1} keys at {0}F.");
+            R("ui.keys.frameEmpty", "{0}F にはキーがありません", "There are no keys at {0}F.");
             R("ui.keys.duplicate.prompt", "何フレーム後ろへずらして複製するか", "Frames to offset the duplicate by");
             R("ui.keys.delete", "キーを削除（Delete）", "Delete keys (Delete)");
             R("ui.keys.snap", "最も近いフレームへ整列", "Snap to nearest frame");

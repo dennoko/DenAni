@@ -59,6 +59,8 @@ namespace Dennokoworks.DenAni.Editor.UI.Scene
             public const string ToggleWorkMode = "DenAni/Scene/Toggle Work Mode";
             public const string Ground = "DenAni/Scene/Ground (Selected Foot or Body)";
             public const string GroundBody = "DenAni/Scene/Ground the Body";
+            public const string CopyFrame = "DenAni/Scene/Copy Keys at Frame";
+            public const string PasteFrame = "DenAni/Scene/Paste Keys at Frame";
         }
 
         /// <summary>DenAni ウィンドウの文脈のショートカットの ID。</summary>
@@ -76,6 +78,8 @@ namespace Dennokoworks.DenAni.Editor.UI.Scene
             public const string ToggleWorkMode = "DenAni/Window/Toggle Work Mode";
             public const string Ground = "DenAni/Window/Ground (Selected Foot or Body)";
             public const string GroundBody = "DenAni/Window/Ground the Body";
+            public const string CopyFrame = "DenAni/Window/Copy Keys at Frame";
+            public const string PasteFrame = "DenAni/Window/Paste Keys at Frame";
             public const string Save = "DenAni/Window/Save";
         }
 
@@ -106,6 +110,15 @@ namespace Dennokoworks.DenAni.Editor.UI.Scene
         private static void SceneGround() => EditActions.Ground(S, Rt);
         [Shortcut(SceneIds.GroundBody, typeof(SceneView), KeyCode.G, ShortcutModifiers.Shift)]
         private static void SceneGroundBody() => EditActions.GroundBody(S, Rt);
+
+        [Shortcut(SceneIds.CopyFrame, typeof(SceneView), KeyCode.C, ShortcutModifiers.Alt)]
+        private static void SceneCopyFrame() => EditActions.CopyFrameKeys(S, Rt);
+        [Shortcut(SceneIds.PasteFrame, typeof(SceneView), KeyCode.V, ShortcutModifiers.Alt)]
+        private static void ScenePasteFrame() => EditActions.PasteFrameKeys(S, Rt);
+        [Shortcut(WindowIds.CopyFrame, typeof(DenAniWindow), KeyCode.C, ShortcutModifiers.Alt)]
+        private static void WindowCopyFrame() => EditActions.CopyFrameKeys(S, Rt);
+        [Shortcut(WindowIds.PasteFrame, typeof(DenAniWindow), KeyCode.V, ShortcutModifiers.Alt)]
+        private static void WindowPasteFrame() => EditActions.PasteFrameKeys(S, Rt);
 
         [Shortcut(WindowIds.Key, typeof(DenAniWindow), KeyCode.K)]
         private static void WindowKey() => EditActions.Key(S, Rt, KeyScope.Default);

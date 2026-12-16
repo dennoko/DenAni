@@ -67,6 +67,10 @@ namespace Dennokoworks.DenAni.Editor.UI.Window
             m_KeyMenu.menu.AppendAction(UiText.Get("ui.transport.keySelection"), _ => TimelineCommands.Key(m_Context, KeyScope.Selection),
                 _ => HasSelection() ? DropdownMenuAction.Status.Normal : DropdownMenuAction.Status.Disabled);
             m_KeyMenu.menu.AppendSeparator();
+            m_KeyMenu.menu.AppendAction(UiText.Get("ui.transport.copyFrame"), _ => KeyEditCommands.CopyFrame(m_Context, m_Context.CurrentFrame));
+            m_KeyMenu.menu.AppendAction(UiText.Get("ui.transport.pasteFrame"), _ => KeyEditCommands.PasteAtPlayhead(m_Context),
+                _ => m_Context.Clipboard.Data != null ? DropdownMenuAction.Status.Normal : DropdownMenuAction.Status.Disabled);
+            m_KeyMenu.menu.AppendSeparator();
             m_KeyMenu.menu.AppendAction(UiText.Get("ui.transport.discardPending"), _ => TimelineCommands.DiscardPending(m_Context),
                 _ => m_Context.Session != null && m_Context.Session.Overrides.HasPending ? DropdownMenuAction.Status.Normal : DropdownMenuAction.Status.Disabled);
             Add(m_KeyMenu);
