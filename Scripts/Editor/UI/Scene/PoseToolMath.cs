@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using Dennokoworks.DenAni.Editor.Core.Session;
+using Dennokoworks.DenAni.IK.Solvers;
 using UnityEngine;
 
 namespace Dennokoworks.DenAni.Editor.UI.Scene
@@ -48,6 +49,8 @@ namespace Dennokoworks.DenAni.Editor.UI.Scene
     /// <item><see cref="TryProjectToPlane"/> / <see cref="DragOnCameraPlane"/>: IK エフェクタのドラッグをカメラに平行な平面へ投影</item>
     /// <item><see cref="Pick"/>: 当たり判定の優先順位（IK エフェクタ &gt; 詳細のハンドル &gt; ボーンの点。同じ種類なら近い方）</item>
     /// <item><see cref="IsDrag"/>: クリックとドラッグの区別</item>
+    /// <item><see cref="TryRetargetToWristTrackball"/>: Ctrl を押しての手首・足首のドラッグ = ボーンのトラックボール（IM7）</item>
+    /// <item><see cref="ResolveHandleFrame"/> / <see cref="ResolveHandleRotationTarget"/>: IK ハンドルの空間（P1-IK-07）と回転ギズモの結果（IM7）</item>
     /// <item><see cref="ResolveBoneStyle"/>: ボーンの点と線の見た目（§4.3 の状態色）</item>
     /// </list>
     /// </summary>
@@ -91,6 +94,48 @@ namespace Dennokoworks.DenAni.Editor.UI.Scene
         {
             var q = TrackballDelta(guiDelta, cameraRight, cameraUp, degreesPerPixel) * total;
             return Normalize(q);
+        }
+
+        // ---------------- 手首のトラックボール（IM7） ----------------
+
+        /// <summary>
+        /// 手首・足首の IK エフェクタ（立方体）はボーンの点と位置が重なって、ボーンの点を掴めない。
+        /// そこで Ctrl を押している間は、エフェクタを掴む代わりにそのボーンの点を掴む（ドラッグでトラックボール回転）。
+        /// candidate が IK エフェクタで ctrl が true、wristBoneIndex が 0 以上なら、ボーンの候補に置き換えて true を返す。
+        /// </summary>
+        public static bool TryRetargetToWristTrackball(PickCandidate candidate, bool ctrl, int wristBoneIndex, out PickCandidate retargeted)
+        {
+            retargeted = candidate;
+            if (!ctrl || candidate.Kind != PickKind.IkEffector || wristBoneIndex < 0) return false;
+            retargeted = new PickCandidate(PickKind.Bone, wristBoneIndex, candidate.Screen, candidate.Radius, candidate.Depth);
+            return true;
+        }
+
+        // ---------------- IK ハンドルの空間と回転ギズモ（IM7） ----------------
+
+        /// <summary>
+        /// ハンドル（移動と回転のギズモ）の向き。space が null なら Unity の「ピボットの向き」（pivotLocal）に従う。
+        /// World = 単位回転、Local = ハンドルのボーンの回転、Object = 基準オブジェクトの回転（無ければ World と同じ）。
+        /// </summary>
+        public static Quaternion ResolveHandleFrame(IkHandleSpace? space, bool pivotLocal, Quaternion handleRotation, Quaternion? objectRotation)
+        {
+            if (!space.HasValue) return pivotLocal ? handleRotation : Quaternion.identity;
+            switch (space.Value)
+            {
+                case IkHandleSpace.Local: return handleRotation;
+                case IkHandleSpace.Object: return objectRotation ?? Quaternion.identity;
+                default: return Quaternion.identity;
+            }
+        }
+
+        /// <summary>
+        /// 回転ギズモ（Handles.RotationHandle）の結果から、エフェクタの目標の回転（ワールド）を求める。
+        /// ギズモは開始時の表示の向き displayStart で出ているので、ギズモの回転の変化（ワールドの回転）を開始時のエフェクタの回転に掛ける。
+        /// </summary>
+        public static Quaternion ResolveHandleRotationTarget(Quaternion startRotation, Quaternion displayStart, Quaternion handleRotation)
+        {
+            var delta = handleRotation * Quaternion.Inverse(displayStart);
+            return Normalize(delta * startRotation);
         }
 
         // ---------------- カメラの平面への投影 ----------------

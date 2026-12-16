@@ -86,6 +86,9 @@ namespace Dennokoworks.DenAni.Editor.UI
             RegisterStartStrings(R, T);
             RegisterPanelStrings(R, T);
             RegisterSceneStrings(R, T);
+            UiTextCurve.Register(R);
+            UiTextEase.Register(R);
+            UiTextLayerEdit.Register(R);
         }
 
         private delegate void Reg(string key, string ja, string en);
@@ -178,8 +181,8 @@ namespace Dennokoworks.DenAni.Editor.UI
                 "Close the curve view. Switching the work mode restores the default (closed in Blocking, open in Refine).");
             R("ui.curve.expand.tooltip", "カーブビューを開きます。作業モードを切り替えると既定（ブロッキングは閉、仕上げは開）に戻ります",
                 "Open the curve view. Switching the work mode restores the default (closed in Blocking, open in Refine).");
-            T("ui.curve.plot.tooltip", "選んだトラックのカーブ。キーを上下にドラッグして値を変えます。キーの無い所をクリックするとそのフレームへ移動、Shift+クリックでキーを追加選択します",
-                "Curve of the selected track. Drag a key up or down to change its value. Click elsewhere to go to that frame; Shift+click adds a key to the selection.", "tangentMode");
+            T("ui.curve.plot.tooltip", "選んだトラックのカーブ（複数なら重ねて表示）。キーをドラッグして時間と値を動かし（Shift で縦横どちらかに拘束）、空き地をドラッグして矩形選択、クリックでそのフレームへ移動します。選んだキーの両側の丸をドラッグすると接線を直せます（Shift で重み）。右クリックで接線モード、ホイールで縦ズーム（Ctrl で横）、中ボタンでパン",
+                "Curves of the selected tracks, overlaid. Drag keys to change time and value (Shift constrains to one axis), drag empty space to box-select, click to go to that frame. Drag the dots beside a selected key to edit its tangents (Shift for weights). Right-click for tangent modes; wheel zooms vertically (Ctrl: horizontally), middle button pans.", "tangentMode");
 
             // トランスポート
             R("ui.transport.loop", "ループ", "Loop");
@@ -478,6 +481,7 @@ namespace Dennokoworks.DenAni.Editor.UI
         {
             // ポーズツール
             R("ui.scene.tool.pose", "ポーズ", "Pose");
+            Scene.SceneIkStrings.Register((k, ja, en) => R(k, ja, en)); // IK の回転操作（IM7）
 
             // オーバーレイ
             R("ui.scene.overlay.poseTool", "ポーズツール", "Pose Tool");

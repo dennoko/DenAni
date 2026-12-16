@@ -69,6 +69,46 @@ namespace Dennokoworks.DenAni.Editor.UI.Extensibility
             }
             if (runtime != null) runtime.Saved += OnSaved;
             DenAniUserPrefs.Changed += OnPrefsChanged;
+            if (session != null)
+            {
+                m_LayerTarget = EditLayerTargets.Get(session);
+                if (m_LayerTarget != null)
+                {
+                    m_LastLayerId = m_LayerTarget.ActiveLayerId;
+                    m_LayerTarget.Changed += OnEditLayerChanged;
+                }
+            }
+        }
+
+        private readonly IEditLayerTarget m_LayerTarget;
+        private int m_LastLayerId;
+
+        /// <summary>
+        /// タイムラインとカーブビューが表示・編集するドキュメント（IM11）。ベースレイヤーならセッションのドキュメントそのもの、
+        /// 別のレイヤーを編集しているときはそのレイヤーのトラックを並べた見せるだけのドキュメント。
+        /// このドキュメントを元に作った編集の結果は <see cref="RunEdit"/> で実行する（<see cref="Run"/> ではない）。
+        /// </summary>
+        public IReadOnlyClipDocument EditDocument => Session != null ? Window.LayerEditView.Document(Session) : null;
+
+        /// <summary>ベース以外のレイヤーを編集しているか。</summary>
+        public bool IsEditingLayer => Session != null && Window.LayerEditView.IsLayerActive(Session);
+
+        /// <summary><see cref="EditDocument"/> に対する編集の結果を実行する（レイヤー編集中はレイヤーへのコマンドに変換する。1 操作 1 Undo）。</summary>
+        public bool RunEdit(OperationResult result, bool removePending = false) => Window.LayerEditView.Run(this, result, removePending);
+
+        private void OnEditLayerChanged()
+        {
+            if (m_Disposed) return;
+            var change = PanelChange.Document;
+            if (m_LayerTarget != null && m_LayerTarget.ActiveLayerId != m_LastLayerId)
+            {
+                m_LastLayerId = m_LayerTarget.ActiveLayerId;
+                // 編集するレイヤーが変わったので、トラックとキーの選択（TrackId が別のドキュメントのもの）を外す
+                Session.Viewport.Selection.SetTracks(Array.Empty<TrackId>());
+                Session.Viewport.Selection.ClearKeys();
+                change |= PanelChange.Selection;
+            }
+            RaiseChanged(change);
         }
 
         /// <summary>編集セッション（無ければ null）。</summary>
@@ -168,6 +208,7 @@ namespace Dennokoworks.DenAni.Editor.UI.Extensibility
             }
             if (Runtime != null) Runtime.Saved -= OnSaved;
             DenAniUserPrefs.Changed -= OnPrefsChanged;
+            if (m_LayerTarget != null) m_LayerTarget.Changed -= OnEditLayerChanged;
             for (int i = m_Cleanups.Count - 1; i >= 0; i--)
             {
                 try { m_Cleanups[i](); }

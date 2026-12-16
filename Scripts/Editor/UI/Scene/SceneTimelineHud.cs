@@ -5,6 +5,7 @@ using Dennokoworks.DenAni.Editor.Core.Session;
 using Dennokoworks.DenAni.Editor.Core.Settings;
 using Dennokoworks.DenAni.Model.Commands;
 using Dennokoworks.DenAni.Model.Document;
+using Dennokoworks.DenAni.Model.Evaluation;
 using Dennokoworks.DenAni.Model.Viewport;
 using UnityEditor;
 using UnityEditor.Overlays;
@@ -67,6 +68,9 @@ namespace Dennokoworks.DenAni.Editor.UI.Scene
         private readonly Slider m_InbetweenSlider;
         private readonly Label m_InbetweenValue;
         private readonly Label m_InbetweenRange;
+        private readonly VisualElement m_InbetweenOptions;
+        private readonly Button m_InbetweenParts;
+        private readonly Button m_InbetweenEase;
 
         private EditSession m_Session;
         private SessionRuntime m_Runtime;
@@ -189,6 +193,19 @@ namespace Dennokoworks.DenAni.Editor.UI.Scene
             m_InbetweenRow.Add(m_InbetweenSlider);
             m_InbetweenRow.Add(m_InbetweenValue);
             m_InbetweenRow.Add(m_InbetweenRange);
+            // 中割りの設定の入れ物（スライダーの右。IM6 の「対象の部位」。IM3 の「緩急」のドロップダウンもここに足す）
+            m_InbetweenOptions = new VisualElement { name = "denani-hud-inbetween-options" };
+            m_InbetweenOptions.style.flexDirection = FlexDirection.Row;
+            m_InbetweenOptions.style.alignItems = Align.Center;
+            m_InbetweenOptions.style.flexShrink = 0;
+            m_InbetweenParts = new Button(OpenInbetweenPartsMenu) { name = "denani-hud-inbetween-parts" };
+            m_InbetweenParts.style.marginLeft = 4;
+            m_InbetweenOptions.Add(m_InbetweenParts);
+            // 緩急（IM3）: 中割りの進み方（スライダーの t を ease で変換して中割りに渡す）
+            m_InbetweenEase = new Button(OpenInbetweenEaseMenu) { name = "denani-hud-inbetween-ease" };
+            m_InbetweenEase.style.marginLeft = 4;
+            m_InbetweenOptions.Add(m_InbetweenEase);
+            m_InbetweenRow.Add(m_InbetweenOptions);
             m_Content.Add(m_InbetweenRow);
 
             ApplyTexts();
@@ -213,6 +230,12 @@ namespace Dennokoworks.DenAni.Editor.UI.Scene
         public Label FrameLabel => m_Frame;
         /// <summary>中割りの段。</summary>
         public VisualElement InbetweenRow => m_InbetweenRow;
+        /// <summary>中割りの段の設定の入れ物（対象の部位のボタンなど。ほかの設定の項目もここに足す）。</summary>
+        public VisualElement InbetweenOptions => m_InbetweenOptions;
+        /// <summary>中割りの対象の部位のボタン。</summary>
+        public Button InbetweenPartsButton => m_InbetweenParts;
+        /// <summary>中割りの緩急のボタン。</summary>
+        public Button InbetweenEaseButton => m_InbetweenEase;
         /// <summary>ブロッキングの階段表示の切り替え。</summary>
         public Button StepButton => m_Step;
         /// <summary>スクラブバー。</summary>
@@ -392,6 +415,8 @@ namespace Dennokoworks.DenAni.Editor.UI.Scene
             m_Step.tooltip = SceneUiText.Get("ui.scene.hud.step.tooltip");
             m_InbetweenSlider.label = SceneUiText.Get("ui.scene.hud.inbetween");
             m_InbetweenSlider.tooltip = SceneUiText.Get("ui.scene.hud.inbetween.tooltip");
+            UpdateInbetweenPartsButton();
+            UpdateInbetweenEaseButton();
         }
 
         /// <summary>今の状態で表示を作り直す。</summary>
@@ -446,7 +471,8 @@ namespace Dennokoworks.DenAni.Editor.UI.Scene
             StyleSegment(m_Step, session.Viewport.StepInBlocking);
 
             // 中割り
-            bool humanoid = PoseChannelSets.IsHumanoid(session);
+            // Humanoid のほか、Generic の Transform や BlendShape のトラックがあるクリップでも中割りできる（IM6）
+            bool humanoid = PoseChannelSets.IsHumanoid(session) || HasNonHumanoidTracks(session);
             bool showInbetween = m_Inbetween != null || SceneHudMath.ShouldShowInbetween(mode, humanoid, m_KeyFrames, frame);
             m_InbetweenRow.style.display = showInbetween ? DisplayStyle.Flex : DisplayStyle.None;
             if (showInbetween && m_Inbetween == null && KeyNavigation.TryGetSurroundingKeys(m_KeyFrames, frame, out int prev, out int next))
@@ -522,7 +548,7 @@ namespace Dennokoworks.DenAni.Editor.UI.Scene
         {
             m_InbetweenPointer = true;
             if (m_Inbetween != null || !CanRun) return;
-            var result = InbetweenOperation.TryBegin(m_Session, out var op);
+            var result = InbetweenOperation.TryBegin(m_Session, (PoseParts)DenAniUserPrefs.InbetweenParts, out var op);
             if (op == null)
             {
                 EditActions.Report(m_Runtime, result);
@@ -545,7 +571,7 @@ namespace Dennokoworks.DenAni.Editor.UI.Scene
         {
             m_SliderValue = value;
             m_InbetweenValue.text = Mathf.RoundToInt(value) + "%";
-            float t = value / 100f;
+            float t = InbetweenEaseT(value / 100f);
             if (m_Inbetween != null)
             {
                 m_Inbetween.Update(t);
@@ -555,7 +581,7 @@ namespace Dennokoworks.DenAni.Editor.UI.Scene
             if (m_InbetweenPointer || !CanRun) return;
             // キーボードなどポインタ以外の変更はすぐに確定する
             m_SliderFrame = m_Session.Viewport.Time.CurrentFrame;
-            EditActions.Report(m_Runtime, InbetweenOperation.Apply(m_Session, t, DenAniUserPrefs.AutoKey));
+            EditActions.Report(m_Runtime, InbetweenOperation.Apply(m_Session, t, DenAniUserPrefs.AutoKey, (PoseParts)DenAniUserPrefs.InbetweenParts));
             m_Runtime?.RequestSample();
         }
 
@@ -574,6 +600,87 @@ namespace Dennokoworks.DenAni.Editor.UI.Scene
             else op.Cancel();
             m_Runtime?.RequestSample();
             RequestRefresh();
+        }
+
+        private static readonly PoseParts[] s_PartGroups =
+        {
+            PoseParts.Root | PoseParts.Torso, PoseParts.Arms, PoseParts.Legs, PoseParts.Fingers, PoseParts.Expression, PoseParts.Other,
+        };
+        private static readonly string[] s_PartKeys = { "torso", "arms", "legs", "fingers", "expression", "other" };
+
+        private static bool HasNonHumanoidTracks(EditSession session)
+        {
+            foreach (var t in session.Document.Tracks)
+                if (!t.Passthrough && t.Channel.Kind == Dennokoworks.DenAni.Model.Channels.ChannelKind.Binding && !t.Channel.Binding.IsActiveToggle) return true;
+            return false;
+        }
+
+        private void OpenInbetweenPartsMenu()
+        {
+            var menu = new GenericMenu();
+            for (int i = 0; i < s_PartGroups.Length; i++)
+            {
+                var group = s_PartGroups[i];
+                bool on = (DenAniUserPrefs.InbetweenParts & (int)group) != 0;
+                menu.AddItem(new GUIContent(SceneUiText.Get("ui.scene.hud.inbetween.part." + s_PartKeys[i])), on, () =>
+                {
+                    int bits = DenAniUserPrefs.InbetweenParts;
+                    bits = on ? bits & ~(int)group : bits | (int)group;
+                    if ((bits & (int)PoseParts.All) == 0) return; // 1 つは残す
+                    DenAniUserPrefs.InbetweenParts = bits;
+                    UpdateInbetweenPartsButton();
+                });
+            }
+            menu.AddSeparator(string.Empty);
+            menu.AddItem(new GUIContent(SceneUiText.Get("ui.scene.hud.inbetween.part.all")), DenAniUserPrefs.InbetweenParts == (int)PoseParts.All, () =>
+            {
+                DenAniUserPrefs.InbetweenParts = (int)PoseParts.All;
+                UpdateInbetweenPartsButton();
+            });
+            menu.DropDown(m_InbetweenParts.worldBound);
+        }
+
+        /// <summary>スライダーの位置（0..1）に、選んだ緩急を掛けた中割りの t。「なし」ならそのまま。</summary>
+        internal static float InbetweenEaseT(float t)
+        {
+            int index = DenAniUserPrefs.InbetweenEase;
+            if (index <= 0 || index > EasePresets.All.Count) return t;
+            return EaseMath.Remap(EasePresets.All[index - 1].Ease, t);
+        }
+
+        private void OpenInbetweenEaseMenu()
+        {
+            var menu = new GenericMenu();
+            int current = DenAniUserPrefs.InbetweenEase;
+            menu.AddItem(new GUIContent(SceneUiText.Get("ease.preset.none")), current == 0, () => SetInbetweenEase(0));
+            for (int i = 0; i < EasePresets.All.Count; i++)
+            {
+                int index = i + 1;
+                menu.AddItem(new GUIContent(SceneUiText.Get("ease.preset." + EasePresets.All[i].Id)), current == index, () => SetInbetweenEase(index));
+            }
+            menu.DropDown(m_InbetweenEase.worldBound);
+        }
+
+        private void SetInbetweenEase(int index)
+        {
+            DenAniUserPrefs.InbetweenEase = index;
+            UpdateInbetweenEaseButton();
+        }
+
+        private void UpdateInbetweenEaseButton()
+        {
+            int index = DenAniUserPrefs.InbetweenEase;
+            string name = index <= 0 ? SceneUiText.Get("ease.preset.none") : SceneUiText.Get("ease.preset." + EasePresets.All[index - 1].Id);
+            m_InbetweenEase.text = SceneUiText.Get("ui.scene.hud.inbetween.ease") + ": " + name + " ▾";
+            m_InbetweenEase.tooltip = SceneUiText.Get("ui.scene.hud.inbetween.ease.tooltip");
+        }
+
+        private void UpdateInbetweenPartsButton()
+        {
+            int bits = DenAniUserPrefs.InbetweenParts;
+            bool all = bits == (int)PoseParts.All;
+            m_InbetweenParts.text = SceneUiText.Get("ui.scene.hud.inbetween.parts") + (all ? string.Empty : "*") + " ▾";
+            m_InbetweenParts.tooltip = SceneUiText.Get("ui.scene.hud.inbetween.parts.tooltip");
         }
 
         private void CancelInbetween()

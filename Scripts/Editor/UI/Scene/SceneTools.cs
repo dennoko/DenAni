@@ -2,6 +2,7 @@ using System;
 using Dennokoworks.DenAni.Editor.Core.Operations;
 using Dennokoworks.DenAni.Editor.UI.Extensibility;
 using Dennokoworks.DenAni.Humanoid.Conversion;
+using Dennokoworks.DenAni.IK.Solvers;
 using Dennokoworks.DenAni.Model.Channels;
 using Dennokoworks.DenAni.Editor.Core.Session;
 using Dennokoworks.DenAni.Model.Viewport;
@@ -228,6 +229,39 @@ namespace Dennokoworks.DenAni.Editor.UI.Scene
         public static readonly IkDragSettings Settings = new IkDragSettings();
         /// <summary>選んでいるハンドル（無ければ null）。</summary>
         public static IkHandle? Selected;
+
+        private static readonly IkHandleSpace?[] s_Spaces = new IkHandleSpace?[IkTool.AllHandles.Length];
+        private static readonly Transform[] s_Objects = new Transform[IkTool.AllHandles.Length];
+
+        /// <summary>
+        /// ハンドルの空間（P1-IK-07。セッション内だけで保持する）。null は Unity のピボットの向きに従う（既定）。
+        /// ギズモ（移動と回転）の向きを決める: World = ワールドの軸、Local = ボーンの向き、Object = 基準オブジェクトの向き。
+        /// </summary>
+        public static IkHandleSpace? GetSpace(IkHandle handle) => InRange(handle) ? s_Spaces[(int)handle] : null;
+
+        /// <summary>Object 空間の基準オブジェクト（無い、破棄されたら null）。</summary>
+        public static Transform GetReferenceObject(IkHandle handle) => InRange(handle) ? s_Objects[(int)handle] : null;
+
+        /// <summary>ハンドルの空間を設定する。Object のときは reference を渡す（reference が無ければ Object は設定しない）。</summary>
+        public static void SetSpace(IkHandle handle, IkHandleSpace? space, Transform reference = null)
+        {
+            if (!InRange(handle)) return;
+            if (space == IkHandleSpace.Object && reference == null) return;
+            s_Spaces[(int)handle] = space;
+            s_Objects[(int)handle] = space == IkHandleSpace.Object ? reference : null;
+        }
+
+        /// <summary>ギズモの向き（ワールド）。handleRotation はハンドルのボーンの回転（ワールド）。</summary>
+        public static Quaternion ResolveFrame(IkHandle handle, Quaternion handleRotation)
+        {
+            var space = GetSpace(handle);
+            var reference = GetReferenceObject(handle);
+            if (space == IkHandleSpace.Object && reference == null) space = null; // 基準が破棄された
+            return PoseToolMath.ResolveHandleFrame(space, Tools.pivotRotation == PivotRotation.Local, handleRotation,
+                reference != null ? reference.rotation : (Quaternion?)null);
+        }
+
+        private static bool InRange(IkHandle handle) => (int)handle >= 0 && (int)handle < s_Spaces.Length;
     }
 
     /// <summary>
@@ -411,16 +445,43 @@ namespace Dennokoworks.DenAni.Editor.UI.Scene
             if (!(IkToolState.Selected is IkHandle selected)) return;
             if (!TryGetHandle(selected, out var pos, out var rot)) return;
             if (m_Drag != null && m_FreeDrag) return;
+            // ギズモの向き（ハンドルの空間。回転のドラッグ中は開始時の向きに固定する）
+            var frame = m_RotTouched ? m_RotDisplay : IkToolState.ResolveFrame(selected, rot);
+
             EditorGUI.BeginChangeCheck();
-            var rotation = Tools.pivotRotation == PivotRotation.Local ? rot : Quaternion.identity;
-            var newPos = Handles.PositionHandle(pos, rotation);
+            var newPos = Handles.PositionHandle(pos, frame);
             if (EditorGUI.EndChangeCheck())
             {
                 if (m_Drag == null && !BeginDrag(context, selected, false)) return;
-                UpdateDrag(context, newPos);
+                UpdateDrag(context, newPos, m_RotTouched ? m_RotTarget : (Quaternion?)null);
+            }
+
+            // 手足の回転ギズモ（IM7）。回転は IkDragOperation に渡し、前腕・下腿のねじれへ分配する
+            if (IsEffector(selected) && IkToolState.Settings.UseRotation)
+            {
+                EditorGUI.BeginChangeCheck();
+                var newRot = Handles.RotationHandle(frame, m_Drag != null ? m_DragPosition : pos);
+                if (EditorGUI.EndChangeCheck())
+                {
+                    if (m_Drag == null && !BeginDrag(context, selected, false)) return;
+                    if (!m_RotTouched)
+                    {
+                        m_RotTouched = true;
+                        m_RotStart = rot;
+                        m_RotDisplay = frame;
+                    }
+                    m_RotTarget = PoseToolMath.ResolveHandleRotationTarget(m_RotStart, m_RotDisplay, newRot);
+                    UpdateDrag(context, m_DragPosition, m_RotTarget);
+                }
             }
             if (m_Drag != null && !m_FreeDrag && GUIUtility.hotControl == 0) CompleteDrag(context);
         }
+
+        // 回転ギズモのドラッグ（IM7）
+        private bool m_RotTouched;
+        private Quaternion m_RotStart = Quaternion.identity;
+        private Quaternion m_RotDisplay = Quaternion.identity;
+        private Quaternion m_RotTarget = Quaternion.identity;
 
         private bool m_FreeDrag;
 
@@ -436,6 +497,7 @@ namespace Dennokoworks.DenAni.Editor.UI.Scene
             m_Drag = drag;
             m_DragHandle = handle;
             m_FreeDrag = freeDrag;
+            m_RotTouched = false;
             int i = (int)handle;
             m_DragPosition = i >= 0 && i < m_Positions.Length ? m_Positions[i] : Vector3.zero;
             SceneDragState.Begin(this, () =>
@@ -443,17 +505,21 @@ namespace Dennokoworks.DenAni.Editor.UI.Scene
                 m_Drag?.Cancel();
                 m_Drag = null;
                 m_FreeDrag = false;
+                m_RotTouched = false;
                 context.RequestSample();
             });
             return true;
         }
 
         /// <summary>ドラッグ中のハンドルを worldPosition へ動かす。</summary>
-        public void UpdateDrag(ToolContext context, Vector3 worldPosition)
+        public void UpdateDrag(ToolContext context, Vector3 worldPosition) => UpdateDrag(context, worldPosition, null);
+
+        /// <summary>ドラッグ中のハンドルを worldPosition へ動かし、worldRotation（ワールド。null なら開始時の回転を保つ）に回す。</summary>
+        public void UpdateDrag(ToolContext context, Vector3 worldPosition, Quaternion? worldRotation)
         {
             if (m_Drag == null) return;
             m_DragPosition = worldPosition;
-            m_Drag.Update(context.WorldToWorkspace(worldPosition));
+            m_Drag.Update(context.WorldToWorkspace(worldPosition), worldRotation.HasValue ? context.WorldToWorkspace(worldRotation.Value) : (Quaternion?)null);
             context.RequestSample();
         }
 
@@ -468,6 +534,7 @@ namespace Dennokoworks.DenAni.Editor.UI.Scene
             if (i >= 0 && i < m_Positions.Length) m_Positions[i] = m_DragPosition;
             m_Drag = null;
             m_FreeDrag = false;
+            m_RotTouched = false;
             EditActions.Report(context.Runtime, result);
             context.RequestSample();
         }
@@ -480,6 +547,7 @@ namespace Dennokoworks.DenAni.Editor.UI.Scene
             m_Drag.Cancel();
             m_Drag = null;
             m_FreeDrag = false;
+            m_RotTouched = false;
             if (GUIUtility.hotControl != 0) GUIUtility.hotControl = 0;
             context.RequestSample();
         }

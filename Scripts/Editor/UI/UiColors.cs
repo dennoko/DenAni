@@ -34,6 +34,29 @@ namespace Dennokoworks.DenAni.Editor.UI
             return Normal;
         }
 
+        // ---- カーブビュー（IM1） ----
+
+        /// <summary>カーブビューで重ねて描くカーブの色（トラックの並び順に割り当てる。色覚に配慮して明度と色相を散らしてある）。</summary>
+        public static readonly Color[] CurveSeries =
+        {
+            new Color(0.35f, 0.85f, 0.45f, 1f),
+            new Color(0.35f, 0.70f, 1.00f, 1f),
+            new Color(1.00f, 0.75f, 0.25f, 1f),
+            new Color(0.85f, 0.45f, 0.95f, 1f),
+            new Color(0.30f, 0.90f, 0.90f, 1f),
+            new Color(0.95f, 0.55f, 0.55f, 1f),
+            new Color(0.75f, 0.85f, 0.30f, 1f),
+            new Color(0.60f, 0.60f, 1.00f, 1f),
+        };
+
+        /// <summary>カーブが Muscle の可動域（-1〜1）を越えた部分と、その限界線（赤）。</summary>
+        public static readonly Color CurveOvershoot = new Color(1.00f, 0.25f, 0.25f, 1f);
+        /// <summary>接線ハンドル（線とつまみ）。</summary>
+        public static readonly Color CurveHandle = new Color(0.95f, 0.95f, 0.60f, 1f);
+
+        /// <summary>カーブビューのカーブの色（index 番目のトラック）。</summary>
+        public static Color ForCurve(int index) => CurveSeries[((index % CurveSeries.Length) + CurveSeries.Length) % CurveSeries.Length];
+
         /// <summary>色の不透明度だけを変えたもの。</summary>
         public static Color WithAlpha(Color color, float alpha) => new Color(color.r, color.g, color.b, alpha);
     }
