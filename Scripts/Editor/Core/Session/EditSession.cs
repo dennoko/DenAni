@@ -193,7 +193,7 @@ namespace Dennokoworks.DenAni.Editor.Core.Session
             var list = new List<IBakeStage>();
             foreach (var s in ExtensionRegistry.GetAll<IBakeStage>())
             {
-                if (s is SourceStage || s is FinalizeStage) continue;
+                if (s is SourceStage || s is FinalizeStage || s is EaseBakeStage) continue;
                 list.Add(s);
             }
             return list;

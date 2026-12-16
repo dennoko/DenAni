@@ -36,6 +36,11 @@ namespace Dennokoworks.DenAni.Editor.Core.Operations
     {
         /// <summary>手足のハンドルで回転も合わせるか（false なら位置だけ）。</summary>
         public bool UseRotation = true;
+        /// <summary>
+        /// 手足の回転ギズモで回すとき、前腕・下腿の軸まわりのねじれを前腕・下腿の Twist へ分配するか（IM7）。
+        /// false なら手首・足首の Muscle で表せる回転だけが反映される（表せない成分は誤差になる）。
+        /// </summary>
+        public bool DistributeTwist = true;
         /// <summary>腰を動かすとき両足を固定するか（P1-IK-06）。</summary>
         public bool PinFeet = true;
         /// <summary>腰を動かすとき両手も固定するか。</summary>
@@ -133,12 +138,13 @@ namespace Dennokoworks.DenAni.Editor.Core.Operations
 
         /// <summary>
         /// ハンドルを targetPosition（と targetRotation。null なら開始時の回転を保つ）へ動かす。
+        /// targetRotation を渡した手足のハンドルは、<see cref="IkDragSettings.DistributeTwist"/> なら末端のねじれを前腕・下腿へ分配する。
         /// 基準の姿勢から解き直し、変わったチャンネルを Interaction 層に書く。
         /// </summary>
         public IkBakeResult Update(Vector3 targetPosition, Quaternion? targetRotation = null)
         {
             if (m_Finished) throw new InvalidOperationException("The drag has already finished.");
-            BuildRequest(targetPosition, targetRotation ?? StartRotation);
+            BuildRequest(targetPosition, targetRotation ?? StartRotation, targetRotation.HasValue);
             m_Baker.Bake(m_BasePose, m_Request, m_Solver, m_BaseWorkspace, m_Result);
             // 前回の結果に含まれ今回は含まれないチャンネルを残さない（通知は 1 回にまとめる）
             using (m_Overrides.BeginBatch())
@@ -175,7 +181,7 @@ namespace Dennokoworks.DenAni.Editor.Core.Operations
             m_Overrides.ClearInteraction();
         }
 
-        private void BuildRequest(Vector3 position, Quaternion rotation)
+        private void BuildRequest(Vector3 position, Quaternion rotation, bool rotationDriven)
         {
             var rig = m_Pose.Rig;
             m_Request.Clear();
@@ -188,7 +194,9 @@ namespace Dennokoworks.DenAni.Editor.Core.Operations
                 case IkHandle.RightFoot:
                 {
                     var effector = (IkEffector)(int)Handle;
-                    m_Request.Set(effector, m_Settings.UseRotation ? EffectorGoal.AtPose(position, rotation) : EffectorGoal.AtPosition(position));
+                    // ねじれの分配は、回転を操作しているときだけ（位置だけのドラッグでは、今のねじれをそのまま保つ）
+                    float twist = rotationDriven && m_Settings.DistributeTwist ? 1f : 0f;
+                    m_Request.Set(effector, m_Settings.UseRotation ? EffectorGoal.AtPose(position, rotation, twist) : EffectorGoal.AtPosition(position));
                     break;
                 }
                 case IkHandle.LeftElbow:

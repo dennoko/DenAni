@@ -152,6 +152,7 @@ namespace Dennokoworks.DenAni.Editor.Core.Localization
             if (s_Initialized) return;
             s_Initialized = true;
             foreach (var kv in L10nTable.Entries) s_Table[kv.Key] = kv.Value;
+            foreach (var kv in L10nPoseLibrary.Entries) s_Table[kv.Key] = kv.Value; // IM5 / IM6
         }
     }
 }

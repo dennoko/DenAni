@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using Dennokoworks.DenAni.Model.Channels;
 using Dennokoworks.DenAni.Model.Commands;
 using Dennokoworks.DenAni.Model.Document;
+using WeightedMode = UnityEngine.WeightedMode;
 
 namespace Dennokoworks.DenAni.Editor.Core.Operations
 {
@@ -59,6 +60,11 @@ namespace Dennokoworks.DenAni.Editor.Core.Operations
         public const string BrokenLabel = "cmd.setBroken";
         public const string SnapLabel = "cmd.snapKeys";
         public const string ValueLabel = "cmd.setKeyValue";
+        public const string TangentsLabel = "cmd.setTangents";
+        public const string ReverseLabel = "cmd.reverseKeys";
+        public const string RepeatLabel = "cmd.repeatKeys";
+        public const string EaseLabel = "cmd.setEase";
+        public const string MoveValueLabel = "cmd.moveKeysValue";
 
         public const string LockedCode = CommitOverridesOperation.LockedCode;
         public const string PassthroughCode = CommitOverridesOperation.PassthroughCode;
@@ -95,6 +101,19 @@ namespace Dennokoworks.DenAni.Editor.Core.Operations
                 Math.Abs(factor - 1f) < 1e-6f);
         }
 
+        /// <summary>
+        /// キーを deltaFrames（時間）と deltaValue（値）だけ同時に動かす（カーブビューのドラッグ）。
+        /// 値は Free 以外の接線を再計算する。どちらも 0 なら何もしない。
+        /// </summary>
+        public static OperationResult MoveWithValue(IReadOnlyClipDocument document, IEnumerable<KeyRef> keys, int deltaFrames, float deltaValue, string interactionId = null)
+        {
+            if (document == null) throw new ArgumentNullException(nameof(document));
+            if (float.IsNaN(deltaValue) || float.IsInfinity(deltaValue)) return OperationResult.Fail("op.invalidValue");
+            float dt = FrameMath.FrameToTime(deltaFrames, document.FrameRate);
+            return Retime(document, keys, t => t + dt, removeOriginals: true, MoveValueLabel, interactionId,
+                deltaFrames == 0 && deltaValue == 0f, deltaValue);
+        }
+
         /// <summary>キーを deltaFrames だけずらした位置に複製する（元のキーは残す）。</summary>
         public static OperationResult Duplicate(IReadOnlyClipDocument document, IEnumerable<KeyRef> keys, int deltaFrames)
         {
@@ -105,7 +124,7 @@ namespace Dennokoworks.DenAni.Editor.Core.Operations
         }
 
         private static OperationResult Retime(IReadOnlyClipDocument document, IEnumerable<KeyRef> keys, Func<float, float> map,
-            bool removeOriginals, string label, string interactionId, bool identity)
+            bool removeOriginals, string label, string interactionId, bool identity, float valueDelta = 0f)
         {
             var result = new OperationResult();
             if (identity) return result;
@@ -126,7 +145,9 @@ namespace Dennokoworks.DenAni.Editor.Core.Operations
                     float t = map(k.Time);
                     if (t < -Curve.DefaultTimeTolerance) return OperationResult.Fail(NegativeTimeCode);
                     if (t < 0f) t = 0f;
-                    moved.Add(k.WithTime(t));
+                    var nk = k.WithTime(t);
+                    if (valueDelta != 0f) nk.Value = k.Value + valueDelta;
+                    moved.Add(nk);
                     oldRefs.Add(new KeyRef(track.Id, k.Time));
                 }
                 if (track.Locked)
@@ -381,6 +402,247 @@ namespace Dennokoworks.DenAni.Editor.Core.Operations
                     if (!FrameMath.IsOnFrame(k.Time, document.FrameRate)) list.Add(new KeyRef(t.Id, k.Time));
             }
             return list;
+        }
+
+        /// <summary>
+        /// 接線の傾きを設定する（カーブビューのハンドルのドラッグ。interactionId が同じ連続操作は Undo 1 件にまとまる）。
+        /// 指定した側は Free になる。Broken でないキーは左右が連動するので、どちらか一方を指定しても両側に同じ傾きを入れる。
+        /// 両方を指定して値が違えば Broken にする。inWeight / outWeight（0〜1）を指定するとその側を重み付きにする。
+        /// </summary>
+        public static OperationResult SetTangents(IReadOnlyClipDocument document, IEnumerable<KeyRef> keys, float? inSlope, float? outSlope,
+            string interactionId = null, float? inWeight = null, float? outWeight = null)
+        {
+            if (document == null) throw new ArgumentNullException(nameof(document));
+            if (IsBad(inSlope) || IsBad(outSlope) || IsBad(inWeight) || IsBad(outWeight)) return OperationResult.Fail("op.invalidValue");
+            var result = new OperationResult();
+            if (!inSlope.HasValue && !outSlope.HasValue && !inWeight.HasValue && !outWeight.HasValue) return result;
+            var byTrack = GroupByTrack(document, keys, result);
+            var cmd = new SetKeysCommand(TangentsLabel, interactionId);
+            foreach (var kv in byTrack)
+            {
+                var keysArray = kv.Key.Curve.ToArray();
+                foreach (int i in kv.Value)
+                {
+                    ref Key k = ref keysArray[i];
+                    if (inSlope.HasValue && outSlope.HasValue)
+                    {
+                        k.InTangent = inSlope.Value;
+                        k.OutTangent = outSlope.Value;
+                        k.SetBothTangentModes(TangentMode.Free);
+                        k.Broken = !inSlope.Value.Equals(outSlope.Value);
+                    }
+                    else if (inSlope.HasValue || outSlope.HasValue)
+                    {
+                        float v = inSlope ?? outSlope.Value;
+                        if (k.Broken)
+                        {
+                            if (inSlope.HasValue) { k.InTangent = v; k.LeftTangentMode = TangentMode.Free; }
+                            else { k.OutTangent = v; k.RightTangentMode = TangentMode.Free; }
+                        }
+                        else
+                        {
+                            k.InTangent = v;
+                            k.OutTangent = v;
+                            k.SetBothTangentModes(TangentMode.Free);
+                        }
+                    }
+                    if (inWeight.HasValue)
+                    {
+                        k.InWeight = Clamp01(inWeight.Value);
+                        k.WeightedMode |= WeightedMode.In;
+                    }
+                    if (outWeight.HasValue)
+                    {
+                        k.OutWeight = Clamp01(outWeight.Value);
+                        k.WeightedMode |= WeightedMode.Out;
+                    }
+                }
+                var curve = new Curve(keysArray) { PreWrapMode = kv.Key.Curve.PreWrapMode, PostWrapMode = kv.Key.Curve.PostWrapMode };
+                curve.UpdateAllTangents(includeFree: false);
+                cmd.Add(document, kv.Key.Id, curve.Keys);
+            }
+            if (cmd.IsEmpty) return result;
+            result.Command = cmd;
+            return result;
+        }
+
+        private static bool IsBad(float? v) => v.HasValue && (float.IsNaN(v.Value) || float.IsInfinity(v.Value));
+        private static float Clamp01(float v) => v < 0f ? 0f : (v > 1f ? 1f : v);
+
+        // ---- 反転・ループ複製 ----
+
+        /// <summary>
+        /// 選んだキーの範囲を時間方向に反転する（ループ用の逆再生）。範囲の先頭と末尾の時刻は変わらない。
+        /// 接線の左右と符号、モードも入れ替える（Linear / Constant などの計算で決まるモードは再計算する）。
+        /// 選んだキーが 2 つ未満なら何もしない。
+        /// </summary>
+        public static OperationResult Reverse(IReadOnlyClipDocument document, IEnumerable<KeyRef> keys)
+        {
+            if (document == null) throw new ArgumentNullException(nameof(document));
+            var result = new OperationResult();
+            var byTrack = GroupByTrack(document, keys, result);
+            float min = float.PositiveInfinity, max = float.NegativeInfinity;
+            int count = 0;
+            foreach (var kv in byTrack)
+                foreach (int i in kv.Value)
+                {
+                    float t = kv.Key.Curve[i].Time;
+                    min = Math.Min(min, t);
+                    max = Math.Max(max, t);
+                    count++;
+                }
+            if (count < 2 || !(max - min > Curve.DefaultTimeTolerance)) return result;
+            float sum = min + max;
+            float fps = document.FrameRate;
+            bool onFrames = FrameMath.IsOnFrame(min, fps) && FrameMath.IsOnFrame(max, fps);
+            var cmd = new SetKeysCommand(ReverseLabel);
+            var newRefs = new List<KeyRef>();
+            var oldRefs = new List<KeyRef>();
+            var tracks = new List<TrackId>();
+            foreach (var kv in byTrack)
+            {
+                var track = kv.Key;
+                var curve = track.Curve.Clone();
+                var moved = new List<Key>();
+                var sorted = new List<int>(kv.Value);
+                sorted.Sort();
+                var sortedSet = new HashSet<int>(sorted);
+                int lastIndex = sorted[sorted.Count - 1];
+                foreach (int i in sorted)
+                {
+                    var k = curve[i];
+                    float t = sum - k.Time;
+                    if (onFrames) t = FrameMath.SnapToFrame(t, fps);
+                    oldRefs.Add(new KeyRef(track.Id, k.Time));
+                    var flipped = Flip(k).WithTime(t);
+                    // 区間が反転する: 反転後に右側の区間になるのは、元の左側の区間（i-1 → i）。範囲の外にはみ出す区間のイーズは捨てる。
+                    // 反転後の末尾のキーは、範囲の外へ続く区間のイーズ（元の末尾のキーのもの）を引き継ぐ。
+                    if (i == sorted[0]) flipped.Ease = curve[lastIndex].Ease;
+                    else flipped.Ease = sortedSet.Contains(i - 1) ? curve[i - 1].Ease.Reversed() : KeyEase.None;
+                    moved.Add(flipped);
+                }
+                for (int j = sorted.Count - 1; j >= 0; j--) curve.RemoveKey(sorted[j]);
+                foreach (var k in moved)
+                {
+                    curve.SetKey(k);
+                    newRefs.Add(new KeyRef(track.Id, k.Time));
+                }
+                curve.UpdateAllTangents(includeFree: false);
+                cmd.Add(document, track.Id, curve.Keys);
+                tracks.Add(track.Id);
+            }
+            if (cmd.IsEmpty) return result;
+            cmd.WithHints(ViewHint.Select(tracks, newRefs), ViewHint.Select(tracks, oldRefs));
+            result.Command = cmd;
+            return result;
+        }
+
+        private static Key Flip(Key k)
+        {
+            var f = k;
+            f.InTangent = -k.OutTangent;
+            f.OutTangent = -k.InTangent;
+            f.InWeight = k.OutWeight;
+            f.OutWeight = k.InWeight;
+            var wm = WeightedMode.None;
+            if ((k.WeightedMode & WeightedMode.In) != 0) wm |= WeightedMode.Out;
+            if ((k.WeightedMode & WeightedMode.Out) != 0) wm |= WeightedMode.In;
+            f.WeightedMode = wm;
+            f.LeftTangentMode = k.RightTangentMode;
+            f.RightTangentMode = k.LeftTangentMode;
+            return f;
+        }
+
+        /// <summary>
+        /// 選んだキーの範囲 [先頭, 末尾] を count 回繰り返して貼る（元のキーは残す。周期は範囲の長さ。
+        /// 繰り返しの継ぎ目では、前のコピーの末尾のキーを次のコピーの先頭のキーが置き換える）。
+        /// 範囲の長さが 0（キーが 1 つの時刻だけ）か count が 1 未満ならエラー。
+        /// </summary>
+        public static OperationResult Repeat(IReadOnlyClipDocument document, IEnumerable<KeyRef> keys, int count)
+        {
+            if (document == null) throw new ArgumentNullException(nameof(document));
+            if (count < 1) return OperationResult.Fail("op.repeatCount");
+            var result = new OperationResult();
+            var byTrack = GroupByTrack(document, keys, result);
+            float min = float.PositiveInfinity, max = float.NegativeInfinity;
+            foreach (var kv in byTrack)
+                foreach (int i in kv.Value)
+                {
+                    float t = kv.Key.Curve[i].Time;
+                    min = Math.Min(min, t);
+                    max = Math.Max(max, t);
+                }
+            if (float.IsInfinity(min)) return result;
+            float period = max - min;
+            if (!(period > Curve.DefaultTimeTolerance)) return OperationResult.Fail("op.repeatZeroRange");
+            float fps = document.FrameRate;
+            var cmd = new SetKeysCommand(RepeatLabel);
+            var newRefs = new List<KeyRef>();
+            var tracks = new List<TrackId>();
+            foreach (var kv in byTrack)
+            {
+                var track = kv.Key;
+                var curve = track.Curve.Clone();
+                bool createsNew = false;
+                for (int n = 1; n <= count; n++)
+                {
+                    foreach (int i in kv.Value)
+                    {
+                        var k = track.Curve[i];
+                        float t = k.Time + period * n;
+                        if (FrameMath.IsOnFrame(k.Time, fps) && FrameMath.IsOnFrame(period, fps)) t = FrameMath.SnapToFrame(t, fps);
+                        if (curve.FindKeyIndex(t) < 0) createsNew = true;
+                        curve.SetKey(k.WithTime(t));
+                        newRefs.Add(new KeyRef(track.Id, t));
+                    }
+                }
+                if (track.Locked && createsNew)
+                {
+                    result.Warn(LockedCode, track.Channel.ToString());
+                    continue;
+                }
+                curve.UpdateAllTangents(includeFree: false);
+                cmd.Add(document, track.Id, curve.Keys);
+                tracks.Add(track.Id);
+            }
+            if (cmd.IsEmpty) return result;
+            cmd.WithHints(ViewHint.Select(tracks, newRefs), ViewHint.Select(tracks));
+            result.Command = cmd;
+            return result;
+        }
+
+        // ---- イーズ（緩急。IM3） ----
+
+        /// <summary>
+        /// 選んだキーの右側の区間のイーズを設定する（<see cref="KeyEase.None"/> で解除）。最後のキー（右に区間が無い）は変えない。
+        /// 制御点は <see cref="KeyEase.Sanitized"/> で有効な範囲に収める。同じ interactionId の連続実行（パネルのドラッグ）は Undo 1 件にまとまる。
+        /// 値が変わるキーが無ければ何もしない。
+        /// </summary>
+        public static OperationResult SetEase(IReadOnlyClipDocument document, IEnumerable<KeyRef> keys, KeyEase ease, string interactionId = null)
+        {
+            if (document == null) throw new ArgumentNullException(nameof(document));
+            ease = ease.Sanitized();
+            var result = new OperationResult();
+            var byTrack = GroupByTrack(document, keys, result);
+            var cmd = new SetKeysCommand(EaseLabel, interactionId);
+            foreach (var kv in byTrack)
+            {
+                var keysArray = kv.Key.Curve.ToArray();
+                bool changed = false;
+                foreach (int i in kv.Value)
+                {
+                    if (i >= keysArray.Length - 1) continue;
+                    if (keysArray[i].Ease.Equals(ease)) continue;
+                    keysArray[i].Ease = ease;
+                    changed = true;
+                }
+                if (!changed) continue;
+                var curve = new Curve(keysArray) { PreWrapMode = kv.Key.Curve.PreWrapMode, PostWrapMode = kv.Key.Curve.PostWrapMode };
+                cmd.Add(document, kv.Key.Id, curve.Keys);
+            }
+            if (cmd.IsEmpty) return result;
+            result.Command = cmd;
+            return result;
         }
 
         // ---- 共通 ----

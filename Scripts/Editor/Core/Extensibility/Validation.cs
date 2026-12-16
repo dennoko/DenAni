@@ -19,6 +19,8 @@ namespace Dennokoworks.DenAni.Editor.Core.Extensibility
         Save = 2,
         /// <summary>VRC 向け書き出しの前（P1-VRC-02）。</summary>
         Export = 4,
+        /// <summary>パネルから明示的に実行したときだけ（保存・書き出し・開始では自動で実行しない。例: エモート用の検査）。</summary>
+        Manual = 8,
         All = Start | Save | Export,
     }
 

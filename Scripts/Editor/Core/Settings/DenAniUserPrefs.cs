@@ -81,6 +81,8 @@ namespace Dennokoworks.DenAni.Editor.Core.Settings
         private const string DefaultWorkModeKey = KeyPrefix + "DefaultWorkMode";
         private const string ShowIkDetailsKey = KeyPrefix + "ShowIkDetails";
         private const string StepInBlockingKey = KeyPrefix + "StepInBlocking";
+        private const string InbetweenPartsKey = KeyPrefix + "InbetweenParts";
+        private const string InbetweenEaseKey = KeyPrefix + "InbetweenEase";
 
         private static IPrefsStore s_Store;
 
@@ -111,6 +113,34 @@ namespace Dennokoworks.DenAni.Editor.Core.Settings
         {
             get => Store.GetBool(AutoKeyKey, false);
             set => SetBool(AutoKeyKey, value);
+        }
+
+        /// <summary>中割りの対象の部位（<see cref="Operations.PoseParts"/> のビット。IM6。既定は全部）。</summary>
+        public static int InbetweenParts
+        {
+            get
+            {
+                int v = Store.GetInt(InbetweenPartsKey, (int)Operations.PoseParts.All) & (int)Operations.PoseParts.All;
+                return v == 0 ? (int)Operations.PoseParts.All : v;
+            }
+            set
+            {
+                Store.SetInt(InbetweenPartsKey, value & (int)Operations.PoseParts.All);
+                Changed?.Invoke(InbetweenPartsKey);
+            }
+        }
+
+        /// <summary>
+        /// HUD の中割りの緩急（IM3）。0 = なし（等速）、1 以上 = <see cref="Dennokoworks.DenAni.Model.Document.EasePresets.All"/> の（値 − 1）番目。
+        /// </summary>
+        public static int InbetweenEase
+        {
+            get => Math.Max(0, Math.Min(Dennokoworks.DenAni.Model.Document.EasePresets.All.Count, Store.GetInt(InbetweenEaseKey, 0)));
+            set
+            {
+                Store.SetInt(InbetweenEaseKey, value);
+                Changed?.Invoke(InbetweenEaseKey);
+            }
         }
 
         /// <summary>自動上書き保存（既定 ON。P1-BAK-06）。</summary>

@@ -32,6 +32,10 @@ namespace Dennokoworks.DenAni.Editor.Core.Settings
     public sealed class DenAniProjectSettings : ScriptableSingleton<DenAniProjectSettings>
     {
         public const string DefaultBackupFolder = "DenAniBackups";
+        /// <summary>ポーズライブラリ（IM5）の既定の保存先。</summary>
+        public const string DefaultPoseLibraryFolder = "Assets/DenAniPoses";
+        /// <summary>ポーズのファイル名の既定の形式（{name} = 入力した名前、{date} = 保存した日時）。</summary>
+        public const string DefaultPoseNamePattern = "{name}";
         public const float MinAutoSaveDelay = 0.5f;
         public const float MaxAutoSaveDelay = 30f;
 
@@ -51,6 +55,9 @@ namespace Dennokoworks.DenAni.Editor.Core.Settings
         [SerializeField] private string m_DerivedSuffix = "_DenAni";
         [SerializeField] private bool m_ExportOverwriteExisting = true;
         [SerializeField] private bool m_ExportAutoExcludeForeign;
+        [SerializeField] private string m_PoseLibraryFolder = DefaultPoseLibraryFolder;
+        [SerializeField] private string m_PoseNamePattern = DefaultPoseNamePattern;
+        [SerializeField] private int m_PoseThumbnailSize = 128;
 
         /// <summary>バックアップのフォルダ（プロジェクトからの相対パス）。</summary>
         public string BackupFolder { get => m_BackupFolder; set { m_BackupFolder = value; Sanitize(); } }
@@ -79,6 +86,13 @@ namespace Dennokoworks.DenAni.Editor.Core.Settings
         public bool ExportOverwriteExisting { get => m_ExportOverwriteExisting; set => m_ExportOverwriteExisting = value; }
         /// <summary>書き出しの検査でエラーになったチャンネルを自動で除外して続行するか（P1-VRC-02）。</summary>
         public bool ExportAutoExcludeForeign { get => m_ExportAutoExcludeForeign; set => m_ExportAutoExcludeForeign = value; }
+
+        /// <summary>ポーズライブラリ（.denpose）の保存先（Assets からのパス）。</summary>
+        public string PoseLibraryFolder { get => m_PoseLibraryFolder; set { m_PoseLibraryFolder = value; Sanitize(); } }
+        /// <summary>ポーズのファイル名の形式（{name}、{date}）。</summary>
+        public string PoseNamePattern { get => m_PoseNamePattern; set { m_PoseNamePattern = value; Sanitize(); } }
+        /// <summary>ポーズのサムネイルの一辺のピクセル数（32〜512）。</summary>
+        public int PoseThumbnailSize { get => m_PoseThumbnailSize; set { m_PoseThumbnailSize = value; Sanitize(); } }
 
         /// <summary>バックアップのフォルダの絶対パス。</summary>
         public string BackupRootAbsolute => Path.GetFullPath(Path.Combine(ProjectRoot, BackupFolder));
@@ -116,6 +130,18 @@ namespace Dennokoworks.DenAni.Editor.Core.Settings
             if (string.IsNullOrEmpty(m_FxSuffix)) m_FxSuffix = "_FX";
             if (string.IsNullOrEmpty(m_GestureSuffix)) m_GestureSuffix = "_Gesture";
             if (string.IsNullOrEmpty(m_DerivedSuffix)) m_DerivedSuffix = "_DenAni";
+            if (string.IsNullOrWhiteSpace(m_PoseLibraryFolder)) m_PoseLibraryFolder = DefaultPoseLibraryFolder;
+            if (string.IsNullOrWhiteSpace(m_PoseNamePattern)) m_PoseNamePattern = DefaultPoseNamePattern;
+            m_PoseThumbnailSize = Mathf.Clamp(m_PoseThumbnailSize, 32, 512);
+        }
+
+        /// <summary>ポーズの保存先を Assets 配下のパス（"/" 区切り、末尾の "/" なし）に直す（使うときに呼ぶ）。Assets の外や空なら既定。</summary>
+        public static string NormalizePoseFolder(string folder)
+        {
+            if (string.IsNullOrWhiteSpace(folder)) return DefaultPoseLibraryFolder;
+            folder = folder.Trim().Replace('\\', '/').TrimEnd('/');
+            if (folder == "Assets" || folder.StartsWith("Assets/", StringComparison.Ordinal)) return folder;
+            return DefaultPoseLibraryFolder;
         }
 
         /// <summary>ファイルに保存する。</summary>
