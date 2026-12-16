@@ -334,7 +334,8 @@ namespace Dennokoworks.DenAni.Editor.Core.Operations
             return ModifyKeys(document, keys, BrokenLabel, (ref Key k) =>
             {
                 k.Broken = broken;
-                if (!broken)
+                if (broken) FreeAutoTangents(ref k);
+                else
                 {
                     if (k.LeftTangentMode != k.RightTangentMode) k.SetBothTangentModes(TangentMode.Free);
                     if (k.LeftTangentMode == TangentMode.Free)
@@ -346,6 +347,18 @@ namespace Dennokoworks.DenAni.Editor.Core.Operations
                 }
             });
         }
+
+        /// <summary>
+        /// 自動の接線（Auto / ClampedAuto）を、今の傾きのまま Free にする。自動の側が片方でも残っていると、
+        /// 接線の再計算で左右の両方が書き換わり（<see cref="TangentRules"/>）、左右を別々に扱えないため。
+        /// </summary>
+        private static void FreeAutoTangents(ref Key k)
+        {
+            if (IsAuto(k.LeftTangentMode)) k.LeftTangentMode = TangentMode.Free;
+            if (IsAuto(k.RightTangentMode)) k.RightTangentMode = TangentMode.Free;
+        }
+
+        private static bool IsAuto(TangentMode mode) => mode == TangentMode.Auto || mode == TangentMode.ClampedAuto;
 
         private static float AverageTangent(float a, float b)
         {
@@ -440,6 +453,7 @@ namespace Dennokoworks.DenAni.Editor.Core.Operations
                         float v = inSlope ?? outSlope.Value;
                         if (k.Broken)
                         {
+                            FreeAutoTangents(ref k);
                             if (inSlope.HasValue) { k.InTangent = v; k.LeftTangentMode = TangentMode.Free; }
                             else { k.OutTangent = v; k.RightTangentMode = TangentMode.Free; }
                         }
