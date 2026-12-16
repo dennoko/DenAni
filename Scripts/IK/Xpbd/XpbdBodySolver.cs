@@ -28,6 +28,8 @@ namespace Dennokoworks.DenAni.IK.Xpbd
         };
 
         private readonly RigDescriptor m_Rig;
+        /// <summary>Chest エフェクタが指すボーンの作業領域の番号（回転の目標を当てる。無ければ -1）。</summary>
+        private readonly int m_ChestBone;
         private readonly int m_Count;
         private readonly int[] m_Bone;
         private readonly HumanBodyBones[] m_Human;
@@ -98,6 +100,7 @@ namespace Dennokoworks.DenAni.IK.Xpbd
                 if (m_PrimaryChild[p] < 0 && childCount == 1) m_PrimaryChild[p] = single;
             }
 
+            m_ChestBone = IkRequest.BoneIndexOf(rig, IkEffector.Chest);
             m_HipsP = P(HumanBodyBones.Hips);
             m_SpineP = P(HumanBodyBones.Spine);
             m_LegLeftP = P(HumanBodyBones.LeftUpperLeg);
@@ -323,7 +326,7 @@ namespace Dennokoworks.DenAni.IK.Xpbd
                     LimbSolveTarget target;
                     if (request.IsActive(IkRequest.EndEffectorOf(limb)))
                     {
-                        target = TwoBoneSolver.BuildTarget(request, limb);
+                        target = TwoBoneSolver.BuildTarget(request, limb, m_Rig);
                     }
                     else
                     {
@@ -567,7 +570,13 @@ namespace Dennokoworks.DenAni.IK.Xpbd
                 }
                 else rot = SwingOrCarry(p, parentNew);
 
-                if (TryGetRotationEffector(h, out var eff))
+                bool hasRotationEffector = TryGetRotationEffector(h, out var eff);
+                if (!hasRotationEffector && m_ChestBone >= 0 && bone == m_ChestBone)
+                {
+                    eff = IkEffector.Chest;
+                    hasRotationEffector = true;
+                }
+                if (hasRotationEffector)
                 {
                     ref var g = ref request[eff];
                     if (g.Active && g.UseRotation && g.RotationWeight > 0f)

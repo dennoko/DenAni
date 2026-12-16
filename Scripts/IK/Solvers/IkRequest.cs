@@ -46,14 +46,19 @@ namespace Dennokoworks.DenAni.IK.Solvers
         public float PositionWeight;
         /// <summary>回転の重み（0..1）。</summary>
         public float RotationWeight;
+        /// <summary>
+        /// 手足の末端の回転のうち、前腕・下腿の軸まわりのねじれを中間ボーンへ分配する割合（0..1。0 で分配しない = 従来どおり）。
+        /// 手首・足首の Muscle で表せないねじれを、前腕・下腿の Twist で表すために使う（<see cref="LimbTwist"/>）。手足の末端のエフェクタだけが使う。
+        /// </summary>
+        public float TwistShare;
 
         /// <summary>位置だけの目標。</summary>
         public static EffectorGoal AtPosition(Vector3 position) =>
             new EffectorGoal { Active = true, Position = position, Rotation = PoseMath.Identity, PositionWeight = 1f, RotationWeight = 1f };
 
         /// <summary>位置と回転の目標。</summary>
-        public static EffectorGoal AtPose(Vector3 position, Quaternion rotation) =>
-            new EffectorGoal { Active = true, Position = position, Rotation = rotation, UseRotation = true, PositionWeight = 1f, RotationWeight = 1f };
+        public static EffectorGoal AtPose(Vector3 position, Quaternion rotation, float twistShare = 0f) =>
+            new EffectorGoal { Active = true, Position = position, Rotation = rotation, UseRotation = true, PositionWeight = 1f, RotationWeight = 1f, TwistShare = twistShare };
     }
 
     /// <summary>注視の目標（P1-IK-05）。</summary>

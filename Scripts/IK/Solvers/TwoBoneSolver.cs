@@ -17,6 +17,10 @@ namespace Dennokoworks.DenAni.IK.Solvers
         public float PositionWeight;
         /// <summary>回転の重み（0..1）。</summary>
         public float RotationWeight;
+        /// <summary>末端のねじれを中間ボーンへ分配する割合（0..1。0 で分配しない）。</summary>
+        public float TwistShare;
+        /// <summary>分配するねじれの上限（ラジアン。0 以下なら <see cref="LimbTwist.DefaultMaxDegrees"/>）。</summary>
+        public float MaxTwistRadians;
         /// <summary>スウィベルの決め方。</summary>
         public SwivelMode Mode;
         /// <summary>スウィベル角（ラジアン）。</summary>
@@ -67,7 +71,7 @@ namespace Dennokoworks.DenAni.IK.Solvers
             {
                 var limb = (LimbId)l;
                 if (!request.IsActive(IkRequest.EndEffectorOf(limb))) continue;
-                var target = BuildTarget(request, limb);
+                var target = BuildTarget(request, limb, m_Rig);
                 SolveLimb(workspace, m_Rig.GetLimb(limb), target);
             }
         }
@@ -87,7 +91,10 @@ namespace Dennokoworks.DenAni.IK.Solvers
         public bool AffectsRoot(IkRequest request) => false;
 
         /// <summary>要求から手足の目標を作る。</summary>
-        public static LimbSolveTarget BuildTarget(IkRequest request, LimbId limb)
+        public static LimbSolveTarget BuildTarget(IkRequest request, LimbId limb) => BuildTarget(request, limb, null);
+
+        /// <summary>要求から手足の目標を作る。rig を渡すと、ねじれの分配の割合にアバターの Twist の設定を掛ける（<see cref="LimbTwist.MidShare"/>）。</summary>
+        public static LimbSolveTarget BuildTarget(IkRequest request, LimbId limb, RigDescriptor rig)
         {
             ref var g = ref request[IkRequest.EndEffectorOf(limb)];
             ref var pole = ref request[IkRequest.PoleEffectorOf(limb)];
@@ -98,6 +105,7 @@ namespace Dennokoworks.DenAni.IK.Solvers
                 UseRotation = g.UseRotation,
                 PositionWeight = g.PositionWeight,
                 RotationWeight = g.RotationWeight,
+                TwistShare = rig != null ? g.TwistShare * LimbTwist.MidShare(rig.Twist, limb) : g.TwistShare,
                 Mode = request.SwivelMode,
                 SwivelRadians = request.GetSwivel(limb),
                 HasPole = pole.Active,
@@ -174,7 +182,18 @@ namespace Dennokoworks.DenAni.IK.Solvers
                 if (rw > 0f)
                 {
                     Quaternion cur = ws.GetWorldRotation(chain.EndIndex);
-                    ws.SetWorldRotation(chain.EndIndex, PoseMath.Slerp(cur, PoseMath.Normalize(target.Rotation), rw));
+                    Quaternion endRot = PoseMath.Slerp(cur, PoseMath.Normalize(target.Rotation), rw);
+                    if (target.TwistShare > 0f)
+                    {
+                        // 軸まわりのねじれは手首・足首の Muscle に無いので、前腕・下腿へ移す（末端は軸の上にあるので位置は動かない）
+                        Vector3 midPos = ws.GetWorldPosition(chain.MidIndex);
+                        Vector3 axis = ws.GetWorldPosition(chain.EndIndex) - midPos;
+                        float max = target.MaxTwistRadians > 0f ? target.MaxTwistRadians : LimbTwist.DefaultMaxDegrees * PoseMath.Deg2Rad;
+                        Quaternion midRot = ws.GetWorldRotation(chain.MidIndex);
+                        Quaternion roll = LimbTwist.ComputeMidRoll(midRot, endRot, axis, target.TwistShare, max);
+                        ws.SetWorldRotation(chain.MidIndex, PoseMath.Normalize(PoseMath.Mul(roll, midRot)));
+                    }
+                    ws.SetWorldRotation(chain.EndIndex, endRot);
                 }
             }
             return error;
