@@ -94,6 +94,7 @@ namespace Dennokoworks.DenAni.Editor.Core.Operations
             if (session == null) throw new ArgumentNullException(nameof(session));
             var pose = PoseClipboard.Current;
             if (pose == null || pose.Count == 0) return OperationResult.Fail("op.clipboardEmpty");
+            using var record = session.Overrides.Record();
             if (!asKeys)
             {
                 HashSet<ChannelId> filter = channels != null ? new HashSet<ChannelId>(channels) : null;

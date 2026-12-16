@@ -29,6 +29,7 @@ namespace Dennokoworks.DenAni.Editor.Core.Operations
             if (overrides == null) throw new ArgumentNullException(nameof(overrides));
             var channels = new List<ChannelId>(overrides.Interaction.Channels);
             if (channels.Count == 0) return OperationResult.Empty();
+            using var record = overrides.Record(null, frame);
             if (!autoKey)
             {
                 overrides.CommitInteractionToPending();

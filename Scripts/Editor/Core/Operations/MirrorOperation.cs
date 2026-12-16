@@ -102,6 +102,7 @@ namespace Dennokoworks.DenAni.Editor.Core.Operations
         {
             if (session == null) throw new ArgumentNullException(nameof(session));
             if (values == null || values.Count == 0) return OperationResult.Empty();
+            using var record = session.Overrides.Record(labelKey);
             if (!asKeys)
             {
                 session.Overrides.SetPending(values);

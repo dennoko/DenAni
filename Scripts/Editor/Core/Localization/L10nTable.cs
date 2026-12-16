@@ -135,6 +135,7 @@ namespace Dennokoworks.DenAni.Editor.Core.Localization
             ["cmd.repeatKeys"] = ("キーのループ複製", "Repeat Keys"),
             ["cmd.setEase"] = ("緩急（イーズ）の変更", "Set Ease"),
             ["cmd.moveKeysValue"] = ("キーの移動（値と時間）", "Move Keys (value and time)"),
+            ["cmd.editPending"] = ("ポーズの編集（未登録）", "Edit Pose (Unkeyed)"),
             ["cmd.discardPending"] = ("未登録の変更の破棄", "Discard Unkeyed Changes"),
             ["cmd.inbetween"] = ("中割り", "In-between"),
             ["cmd.insertFrames"] = ("フレームの挿入", "Insert Frames"),

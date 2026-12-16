@@ -99,6 +99,7 @@ namespace Dennokoworks.DenAni.Editor.Core.Operations
         public static OperationResult Run(EditSession session, IEnumerable<ChannelId> channels = null)
         {
             if (session == null) throw new ArgumentNullException(nameof(session));
+            using var record = session.Overrides.Record();
             var overrides = session.Overrides.GetEffectiveOverrides();
             var result = Build(session.Document, overrides, session.Viewport.Time.CurrentFrame, channels);
             if (OperationRunner.Run(session, result)) session.Overrides.RemovePending(result.CommittedChannels);

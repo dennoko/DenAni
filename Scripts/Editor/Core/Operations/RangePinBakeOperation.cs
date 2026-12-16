@@ -193,6 +193,7 @@ namespace Dennokoworks.DenAni.Editor.Core.Operations
             if (session == null) throw new ArgumentNullException(nameof(session));
             var service = HumanoidPoseService.Get(session);
             var result = Build(session.Document, service?.Context, request, null, progress, cancellationToken);
+            using var record = session.Overrides.Record();
             if (OperationRunner.Run(session, result)) session.Overrides.RemovePending(result.CommittedChannels);
             return result;
         }

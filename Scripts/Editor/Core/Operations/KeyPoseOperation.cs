@@ -148,6 +148,7 @@ namespace Dennokoworks.DenAni.Editor.Core.Operations
             if (session == null) throw new ArgumentNullException(nameof(session));
             var request = CreateRequest(session, scope);
             int f = frame ?? session.Viewport.Time.CurrentFrame;
+            using var record = session.Overrides.Record(null, f);
             var result = Build(session.Document, session.CreateSampler(), session.Overrides, f, request);
             if (!result.Success || result.Command == null) return result;
             OperationRunner.Run(session, result);
