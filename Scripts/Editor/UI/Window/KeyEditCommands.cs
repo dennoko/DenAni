@@ -25,7 +25,7 @@ namespace Dennokoworks.DenAni.Editor.UI.Window
         {
             var session = context?.Session;
             if (session == null || session.Viewport.Selection.Keys.Count == 0) return 0;
-            int n = KeyOperations.Copy(LayerEditView.Document(session), new List<KeyRef>(session.Viewport.Selection.Keys));
+            int n = context.Clipboard.Copy(LayerEditView.Document(session), new List<KeyRef>(session.Viewport.Selection.Keys));
             if (n > 0) context.Notify(UiText.Format("ui.keys.copied", n));
             return n;
         }
@@ -34,10 +34,10 @@ namespace Dennokoworks.DenAni.Editor.UI.Window
         public static bool PasteAtPlayhead(PanelContext context)
         {
             var session = context?.Session;
-            var clip = KeyOperations.Clipboard;
             if (session == null) return false;
+            var clip = context.Clipboard.Data;
             int frame = session.Viewport.Time.CurrentFrame;
-            if (!context.RunEdit(KeyOperations.Paste(LayerEditView.Document(session), frame))) return false;
+            if (!context.RunEdit(KeyOperations.Paste(LayerEditView.Document(session), frame, clip))) return false;
             if (clip != null)
             {
                 var doc = LayerEditView.Document(session);

@@ -484,7 +484,7 @@ namespace Dennokoworks.DenAni.Editor.UI.Window
             items.Add(new CurveMenuItem { Key = "ui.keys.copy", Label = UiText.Get("ui.keys.copy"), Enabled = any, Invoke = () => KeyEditCommands.CopySelected(Ctx) });
             items.Add(new CurveMenuItem
             {
-                Key = "ui.keys.paste", Label = UiText.Get("ui.keys.paste"), Enabled = KeyOperations.Clipboard != null,
+                Key = "ui.keys.paste", Label = UiText.Get("ui.keys.paste"), Enabled = Ctx.Clipboard.Data != null,
                 Invoke = () => KeyEditCommands.PasteAtPlayhead(Ctx),
             });
             items.Add(new CurveMenuItem

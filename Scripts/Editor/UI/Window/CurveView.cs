@@ -30,7 +30,6 @@ namespace Dennokoworks.DenAni.Editor.UI.Window
         private static readonly Color s_KeyColor = new Color(0.9f, 0.9f, 0.9f);
         private static readonly Color s_KeySelectedColor = UiColors.Selected;
         private static readonly Color s_ZeroColor = new Color(1f, 1f, 1f, 0.15f);
-        private static readonly Color s_PlayheadColor = new Color(1f, 0.25f, 0.25f);
 
         private readonly PanelContext m_Context;
         private readonly TimelineScale m_Scale;
@@ -438,7 +437,7 @@ namespace Dennokoworks.DenAni.Editor.UI.Window
                     bool selected = sel.IsKeySelected(r);
                     var pos = m_Model.GetKeyPosition(t, k, selected);
                     if (pos.x < -6f || pos.x > rect.width + 6f) continue;
-                    TimelineView.DrawDiamond(p, pos, selected ? 5f : 4f, selected ? s_KeySelectedColor : Color.Lerp(t.Color, s_KeyColor, 0.6f));
+                    TimelineDrawing.DrawDiamond(p, pos, selected ? 5f : 4f, selected ? s_KeySelectedColor : Color.Lerp(t.Color, s_KeyColor, 0.6f));
                 }
             }
 
@@ -461,7 +460,7 @@ namespace Dennokoworks.DenAni.Editor.UI.Window
             float px = m_Scale.FrameToX(m_Context.CurrentFrame);
             if (px >= 0f && px <= rect.width)
             {
-                p.strokeColor = s_PlayheadColor;
+                p.strokeColor = UiColors.Playhead;
                 p.lineWidth = 1f;
                 p.BeginPath();
                 p.MoveTo(new Vector2(px, 0f));
@@ -479,7 +478,7 @@ namespace Dennokoworks.DenAni.Editor.UI.Window
             // 矩形選択
             if (m_Model.Drag == CurveDragKind.Marquee && m_Model.Marquee.width > 0f)
             {
-                TimelineView.FillRect(p, m_Model.Marquee, UiColors.WithAlpha(UiColors.Accent, 0.18f));
+                TimelineDrawing.FillRect(p, m_Model.Marquee, UiColors.WithAlpha(UiColors.Accent, 0.18f));
                 p.strokeColor = UiColors.Accent;
                 p.lineWidth = 1f;
                 var m = m_Model.Marquee;

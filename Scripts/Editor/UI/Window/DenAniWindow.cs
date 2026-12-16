@@ -1,8 +1,8 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.IO;
 using Dennokoworks.DenAni.Editor.Core.Extensibility;
 using Dennokoworks.DenAni.Editor.Core.Lifecycle;
+using Dennokoworks.DenAni.Editor.Core.Operations;
 using Dennokoworks.DenAni.Editor.Core.Persistence;
 using Dennokoworks.DenAni.Editor.Core.Session;
 using Dennokoworks.DenAni.Editor.Core.Settings;
@@ -42,6 +42,7 @@ namespace Dennokoworks.DenAni.Editor.UI.Window
         public const string PanelHeaderName = "denani-panel-header";
 
         private readonly TimelineScale m_Scale = new TimelineScale();
+        private readonly KeyClipboard m_KeyClipboard = new KeyClipboard();
         private PanelContext m_Context;
         private PanelContext m_PanelContext;
         private readonly List<PanelContext> m_ExtraPanelContexts = new List<PanelContext>();
@@ -52,14 +53,8 @@ namespace Dennokoworks.DenAni.Editor.UI.Window
         private Label m_UtilityTitle;
         private readonly List<ToolbarToggle> m_GroupToggles = new List<ToolbarToggle>();
         private readonly List<string> m_TabIds = new List<string>();
-        private Label m_Status;
-        private VisualElement m_SaveDot;
-        private ToolbarButton m_Undo;
-        private ToolbarButton m_Redo;
-        private ToolbarToggle m_ModeBlocking;
-        private ToolbarToggle m_ModeRefine;
-        private ToolbarToggle m_StepToggle;
-        private ToolbarToggle m_AutoKey;
+        private DenAniStatusBar m_Status;
+        private DenAniToolbar m_Toolbar;
         private VisualElement m_TimelineHost;
         private TwoPaneSplitView m_LeftSplit;
         private VisualElement m_CurvePane;
@@ -69,8 +64,6 @@ namespace Dennokoworks.DenAni.Editor.UI.Window
         private TimelineView m_Timeline;
         private EditSession m_BuiltFor;
         private SessionRuntime m_BuiltRuntime;
-        private string m_LastMessage;
-        private double m_LastMessageTime = double.NegativeInfinity;
         private bool m_CurveOpen = true;
         [NonSerialized] private EditSession m_ShownAtDisable;
         private static bool s_Quitting;
@@ -207,6 +200,7 @@ namespace Dennokoworks.DenAni.Editor.UI.Window
             m_BuiltRuntime = null;
             m_BuiltFor = null;
             m_Timeline = null;
+            m_Toolbar = null;
             m_GroupToggles.Clear();
             m_TabIds.Clear();
         }
@@ -222,19 +216,20 @@ namespace Dennokoworks.DenAni.Editor.UI.Window
             DisposeContexts();
             root.Clear();
             root.style.flexDirection = FlexDirection.Column;
+            if (m_Status == null) m_Status = new DenAniStatusBar(); // 直前の通知は作り直しても残す
 
             if (session == null)
             {
                 var select = new TargetSelectView(Notify);
                 select.style.flexGrow = 1;
                 root.Add(select);
-                root.Add(MakeStatusBar());
+                root.Add(m_Status);
                 UpdateStatus();
                 return;
             }
 
             m_BuiltFor = session;
-            m_Context = new PanelContext(session, runtime, Notify);
+            m_Context = new PanelContext(session, runtime, Notify, m_KeyClipboard);
             m_Context.Changed += OnContextChanged;
             m_BuiltRuntime = runtime;
             if (runtime != null)
@@ -245,8 +240,8 @@ namespace Dennokoworks.DenAni.Editor.UI.Window
             session.DocumentChanged += OnDocumentChanged;
             session.Viewport.WorkModeChanged += OnWorkModeChanged;
 
-            var toolbar = MakeToolbar();
-            root.Add(toolbar);
+            m_Toolbar = new DenAniToolbar(m_Context, Notify, () => UtilityPanelId, OpenUtilityPanel);
+            root.Add(m_Toolbar);
 
             var main = new TwoPaneSplitView(1, 340f, TwoPaneSplitViewOrientation.Horizontal);
             main.style.flexGrow = 1;
@@ -300,99 +295,26 @@ namespace Dennokoworks.DenAni.Editor.UI.Window
             main.Add(right);
             root.Add(main);
 
-            root.Add(MakeStatusBar());
+            root.Add(m_Status);
             BuildGroupBar();
             BuildTabs();
             ApplyCurveOpen();
-            UpdateToolbarState();
+            m_Toolbar?.UpdateState();
             UpdateStatus();
-            toolbar.schedule.Execute(() =>
+            m_Toolbar.schedule.Execute(() =>
             {
-                UpdateToolbarState();
+                m_Toolbar?.UpdateState();
                 UpdateStatus();
             }).Every(500);
         }
 
-        // ---------------- ツールバー ----------------
-
-        private VisualElement MakeToolbar()
-        {
-            var session = m_Context.Session;
-            var bar = new Toolbar { name = ToolbarName };
-
-            // クリップ名と保存の状態
-            var name = new Label(session.TargetClip != null ? session.TargetClip.name : session.Document.Name);
-            name.style.unityTextAlign = TextAnchor.MiddleLeft;
-            name.style.unityFontStyleAndWeight = FontStyle.Bold;
-            name.style.marginLeft = 4;
-            name.style.marginRight = 4;
-            string path = string.IsNullOrEmpty(session.TargetAssetPath) ? UiText.Get("ui.toolbar.clip.unsavedPath") : session.TargetAssetPath;
-            name.tooltip = UiText.Format("ui.toolbar.clip.tooltip", path, UiText.Get("ui.target.mode." + session.TargetMode));
-            bar.Add(name);
-            m_SaveDot = new VisualElement { name = "denani-save-state" };
-            m_SaveDot.style.width = 9;
-            m_SaveDot.style.height = 9;
-            m_SaveDot.style.alignSelf = Align.Center;
-            m_SaveDot.style.marginRight = 6;
-            m_SaveDot.style.borderTopLeftRadius = 4.5f;
-            m_SaveDot.style.borderTopRightRadius = 4.5f;
-            m_SaveDot.style.borderBottomLeftRadius = 4.5f;
-            m_SaveDot.style.borderBottomRightRadius = 4.5f;
-            bar.Add(m_SaveDot);
-            bar.Add(new ToolbarSpacer());
-
-            // 作業モードとオートキー
-            m_ModeBlocking = new ToolbarToggle { text = UiText.Get("workMode.Blocking"), tooltip = UiText.Get("ui.toolbar.mode.blocking.tooltip") };
-            m_ModeBlocking.RegisterValueChangedCallback(e => SetWorkModeFromToolbar(WorkMode.Blocking));
-            m_ModeRefine = new ToolbarToggle { text = UiText.Get("workMode.Refine"), tooltip = UiText.Get("ui.toolbar.mode.refine.tooltip") };
-            m_ModeRefine.RegisterValueChangedCallback(e => SetWorkModeFromToolbar(WorkMode.Refine));
-            bar.Add(m_ModeBlocking);
-            bar.Add(m_ModeRefine);
-            // ブロッキングの階段表示（既定 OFF = ブロッキングでもキーの間を補間する）。ブロッキングのときだけ出す
-            m_StepToggle = new ToolbarToggle { name = "denani-step-toggle", text = UiText.Get("ui.toolbar.step"), tooltip = UiText.Get("ui.toolbar.step.tooltip") };
-            m_StepToggle.RegisterValueChangedCallback(e =>
-            {
-                var s = m_Context?.Session;
-                if (s != null && s.Viewport.StepInBlocking != e.newValue) EditActions.ToggleStepInBlocking(s, m_Context.Runtime);
-                SyncModeToggles();
-            });
-            bar.Add(m_StepToggle);
-            m_AutoKey = new ToolbarToggle { text = UiText.Get("ui.toolbar.autoKey"), value = DenAniUserPrefs.AutoKey, tooltip = UiText.Get("ui.toolbar.autoKey.tooltip") };
-            m_AutoKey.RegisterValueChangedCallback(e => DenAniUserPrefs.AutoKey = e.newValue);
-            bar.Add(m_AutoKey);
-            bar.Add(new ToolbarSpacer());
-
-            // Undo / Redo
-            m_Undo = new ToolbarButton(() => session.Commands.Undo()) { text = "↶", tooltip = UiText.Get("ui.toolbar.undo.tooltip") };
-            m_Redo = new ToolbarButton(() => session.Commands.Redo()) { text = "↷", tooltip = UiText.Get("ui.toolbar.redo.tooltip") };
-            bar.Add(m_Undo);
-            bar.Add(m_Redo);
-
-            bar.Add(new ToolbarSpacer { flex = true });
-
-            // 右寄せ: 拡張の項目、保存、▼、⋮
-            AddToolbarItems(bar, ToolbarSection.Left);
-            AddToolbarItems(bar, ToolbarSection.Right);
-            var save = new ToolbarButton(Save) { text = UiText.Get("ui.toolbar.save"), tooltip = UiText.Get("ui.toolbar.save.tooltip") };
-            save.style.unityFontStyleAndWeight = FontStyle.Bold;
-            bar.Add(save);
-            var saveMenu = new ToolbarMenu { tooltip = UiText.Get("ui.toolbar.saveMenu.tooltip") };
-            saveMenu.menu.AppendAction(UiText.Get("ui.toolbar.saveAs") + "…", _ => SaveAs());
-            saveMenu.menu.AppendAction(UiText.Get("ui.toolbar.autoSave"), _ => DenAniUserPrefs.AutoSave = !DenAniUserPrefs.AutoSave,
-                _ => DenAniUserPrefs.AutoSave ? DropdownMenuAction.Status.Checked : DropdownMenuAction.Status.Normal);
-            bar.Add(saveMenu);
-            var more = new ToolbarMenu { text = "⋮", tooltip = UiText.Get("ui.toolbar.more.tooltip") };
-            PopulateMoreMenu(more.menu);
-            bar.Add(more);
-            return bar;
-        }
 
         private VisualElement MakeCurveHeader(bool open)
         {
             var bar = new VisualElement();
             bar.style.flexDirection = FlexDirection.Row;
             bar.style.height = 18;
-            bar.style.backgroundColor = new Color(0f, 0f, 0f, 0.12f);
+            bar.style.backgroundColor = UiColors.CurveHeader;
             var b = new Button(() => SetCurveOpen(!m_CurveOpen))
             {
                 text = (open ? "▾ " : "▸ ") + UiText.Get("ui.curve.title"),
@@ -411,115 +333,11 @@ namespace Dennokoworks.DenAni.Editor.UI.Window
             return bar;
         }
 
-        private void PopulateMoreMenu(DropdownMenu menu)
-        {
-            var session = m_Context.Session;
-            foreach (var p in UiRegistry.GetPanels(PanelCategory.Utility, session, filterAvailable: true))
-            {
-                var panel = p;
-                menu.AppendAction(SafeTitle(panel), _ => OpenUtilityPanel(panel.Id),
-                    _ => UtilityPanelId == panel.Id ? DropdownMenuAction.Status.Checked : DropdownMenuAction.Status.Normal);
-            }
-            menu.AppendSeparator();
-            menu.AppendAction(UiText.Get("ui.toolbar.settings") + "…", _ => SettingsService.OpenUserPreferences("Preferences/DenAni"));
-            AppendLanguage(menu, LanguagePreference.Auto, "ui.toolbar.language.auto");
-            AppendLanguage(menu, LanguagePreference.Japanese, "ui.toolbar.language.ja");
-            AppendLanguage(menu, LanguagePreference.English, "ui.toolbar.language.en");
-            menu.AppendSeparator();
-            menu.AppendAction(UiText.Get("ui.toolbar.closeSession"), _ => SessionService.Close(CloseReason.User));
-        }
-
-        private static void AppendLanguage(DropdownMenu menu, LanguagePreference language, string key)
-        {
-            menu.AppendAction(UiText.Get("ui.toolbar.language") + "/" + UiText.Get(key), _ => DenAniUserPrefs.Language = language,
-                _ => DenAniUserPrefs.Language == language ? DropdownMenuAction.Status.Checked : DropdownMenuAction.Status.Normal);
-        }
-
-        private void AddToolbarItems(Toolbar bar, ToolbarSection section)
-        {
-            foreach (var item in UiRegistry.GetToolbarItems(section))
-            {
-                try
-                {
-                    var e = item.Create(m_Context);
-                    if (e != null) bar.Add(e);
-                }
-                catch (Exception ex)
-                {
-                    Debug.LogException(ex);
-                }
-            }
-        }
-
-        private void SetWorkModeFromToolbar(WorkMode mode)
-        {
-            var session = m_Context?.Session;
-            if (session == null) return;
-            if (session.Viewport.SetWorkMode(mode))
-            {
-                m_Context.RequestSample();
-                Notify(UiText.Format("workMode.changed", UiText.Get("workMode." + mode)));
-            }
-            SyncModeToggles();
-        }
-
-        private void SyncModeToggles()
-        {
-            var session = m_Context?.Session;
-            if (session == null || m_ModeBlocking == null) return;
-            m_ModeBlocking.SetValueWithoutNotify(session.Viewport.WorkMode == WorkMode.Blocking);
-            m_ModeRefine.SetValueWithoutNotify(session.Viewport.WorkMode == WorkMode.Refine);
-            if (m_StepToggle != null)
-            {
-                m_StepToggle.SetValueWithoutNotify(session.Viewport.StepInBlocking);
-                m_StepToggle.style.display = session.Viewport.WorkMode == WorkMode.Blocking ? DisplayStyle.Flex : DisplayStyle.None;
-            }
-        }
-
-        private VisualElement MakeStatusBar()
-        {
-            m_Status = new Label(m_LastMessage ?? string.Empty) { name = "denani-status" };
-            m_Status.style.height = 18;
-            m_Status.style.unityTextAlign = TextAnchor.MiddleLeft;
-            m_Status.style.paddingLeft = 4;
-            m_Status.style.borderTopWidth = 1;
-            m_Status.style.borderTopColor = new Color(0f, 0f, 0f, 0.3f);
-            m_Status.style.overflow = Overflow.Hidden;
-            return m_Status;
-        }
-
-        private void UpdateToolbarState()
-        {
-            var session = m_Context?.Session;
-            if (session == null) return;
-            m_Undo?.SetEnabled(session.Commands.CanUndo);
-            m_Redo?.SetEnabled(session.Commands.CanRedo);
-            m_AutoKey?.SetValueWithoutNotify(DenAniUserPrefs.AutoKey);
-            SyncModeToggles();
-            var runtime = m_Context.Runtime;
-            if (m_SaveDot != null)
-            {
-                var status = runtime != null ? runtime.SaveStatus : (session.IsDirty ? SaveStatus.Unsaved : SaveStatus.Saved);
-                bool suspended = runtime != null && runtime.Lifecycle.IsSuspended;
-                string reason = null;
-                if (suspended && runtime.Lifecycle.SuspendReasons.Count > 0)
-                    reason = L10n.Get("lifecycle.suspended." + runtime.Lifecycle.SuspendReasons[0]);
-                m_SaveDot.style.backgroundColor = SaveIndicator.GetColor(status, suspended);
-                m_SaveDot.tooltip = SaveIndicator.GetTooltip(status, suspended, reason);
-            }
-        }
-
-        private void UpdateStatus()
-        {
-            if (m_Status == null) return;
-            string hint = StatusHints.GetHint(StatusHints.Capture(m_Context?.Session, m_Context?.Runtime));
-            double age = EditorApplication.timeSinceStartup - m_LastMessageTime;
-            m_Status.text = StatusHints.Choose(m_LastMessage, age, hint);
-        }
+        private void UpdateStatus() => m_Status?.Refresh(m_Context);
 
         private void OnContextChanged(PanelChange change)
         {
-            if ((change & (PanelChange.History | PanelChange.Document | PanelChange.Save | PanelChange.Prefs | PanelChange.WorkMode)) != 0) UpdateToolbarState();
+            if ((change & (PanelChange.History | PanelChange.Document | PanelChange.Save | PanelChange.Prefs | PanelChange.WorkMode)) != 0) m_Toolbar?.UpdateState();
             if ((change & (PanelChange.Document | PanelChange.Overrides | PanelChange.Time | PanelChange.WorkMode | PanelChange.Selection)) != 0) UpdateStatus();
         }
 
@@ -528,7 +346,7 @@ namespace Dennokoworks.DenAni.Editor.UI.Window
             // 作業モードを切り替えたら、カーブビューの開閉は既定に戻す（タイムラインのトラックの開閉は TimelineView が戻す）
             SessionState.SetInt(CurveChoiceKey, WorkModeViewRules.NoChoice);
             ApplyCurveOpen();
-            SyncModeToggles();
+            m_Toolbar?.SyncModeToggles();
         }
 
         private void OnDocumentChanged(DocumentChangedEventArgs e)
@@ -538,39 +356,7 @@ namespace Dennokoworks.DenAni.Editor.UI.Window
             ViewHintApplier.ApplySelection(m_BuiltFor.Viewport.Selection, m_BuiltFor.Document, e.Origin, e.Hint);
         }
 
-        private void Save()
-        {
-            var runtime = m_Context?.Runtime;
-            if (runtime == null) return;
-            var result = runtime.Save();
-            if (result.Success) Notify(UiText.Get("ui.status.saved"));
-            else Notify(L10n.Get(result.ErrorKey) + (string.IsNullOrEmpty(result.ErrorDetail) ? string.Empty : " (" + result.ErrorDetail + ")"));
-            UpdateToolbarState();
-        }
-
-        private void SaveAs()
-        {
-            var runtime = m_Context?.Runtime;
-            var session = m_Context?.Session;
-            if (runtime == null || session == null) return;
-            string current = session.TargetAssetPath;
-            string folder = string.IsNullOrEmpty(current) ? "Assets" : Path.GetDirectoryName(current)?.Replace('\\', '/');
-            string name = session.TargetClip != null ? session.TargetClip.name : session.Document.Name;
-            string path = EditorUtility.SaveFilePanelInProject(UiText.Get("ui.saveAs.title"), name, "anim", UiText.Get("ui.saveAs.message"), folder);
-            if (string.IsNullOrEmpty(path)) return;
-            try
-            {
-                if (runtime.SaveAs(path) != null) Notify(UiText.Get("ui.status.saved"));
-                else Notify(L10n.Get(runtime.LastSave?.ErrorKey ?? "save.failed"));
-            }
-            catch (Exception e)
-            {
-                Debug.LogException(e);
-                Notify(L10n.Get("save.failed"));
-            }
-        }
-
-        private void OnSaved(SessionSaveResult result) => UpdateToolbarState();
+        private void OnSaved(SessionSaveResult result) => m_Toolbar?.UpdateState();
 
         private void OnNotified(ValidationIssue issue)
         {
@@ -580,9 +366,8 @@ namespace Dennokoworks.DenAni.Editor.UI.Window
         /// <summary>ステータスバーに短く表示する（しばらくはヒントより優先する）。</summary>
         public void Notify(string message)
         {
-            m_LastMessage = message;
-            m_LastMessageTime = EditorApplication.timeSinceStartup;
-            if (m_Status != null) m_Status.text = message ?? string.Empty;
+            if (m_Status == null) m_Status = new DenAniStatusBar();
+            m_Status.Notify(message);
         }
 
         // ---------------- カーブビュー ----------------
@@ -770,7 +555,7 @@ namespace Dennokoworks.DenAni.Editor.UI.Window
             }
         }
 
-        private static string SafeTitle(IPanelProvider p)
+        internal static string SafeTitle(IPanelProvider p)
         {
             string key = p.TitleKey;
             return string.IsNullOrEmpty(key) ? p.Id : UiText.Get(key);
@@ -784,7 +569,7 @@ namespace Dennokoworks.DenAni.Editor.UI.Window
             for (int i = 0; i < panels.Count; i++)
             {
                 var provider = panels[i];
-                var context = new PanelContext(m_Context.Session, m_Context.Runtime, Notify);
+                var context = new PanelContext(m_Context.Session, m_Context.Runtime, Notify, m_KeyClipboard);
                 if (i == 0) m_PanelContext = context;
                 else
                 {
@@ -811,29 +596,8 @@ namespace Dennokoworks.DenAni.Editor.UI.Window
             l.style.marginTop = 10;
             l.style.paddingTop = 4;
             l.style.borderTopWidth = 1;
-            l.style.borderTopColor = new Color(0f, 0f, 0f, 0.35f);
+            l.style.borderTopColor = UiColors.Separator;
             return l;
-        }
-    }
-
-    /// <summary>
-    /// コマンドの <see cref="ViewHint"/> の反映（Undo / Redo のとき、キーの選択だけを戻す）。
-    /// 時刻のヒントは反映しない（フレームの移動は仮ポーズの破棄（P1-POSE-03）を起こすため）。
-    /// </summary>
-    public static class ViewHintApplier
-    {
-        /// <summary>ヒントのキーの選択を反映する（反映したら true）。ドキュメントに無いキーは除く。</summary>
-        public static bool ApplySelection(SelectionState selection, Model.Document.IReadOnlyClipDocument document, DocumentChangeOrigin origin, ViewHint hint)
-        {
-            if (selection == null || document == null || hint == null) return false;
-            if (origin != DocumentChangeOrigin.Undo && origin != DocumentChangeOrigin.Redo) return false;
-            if (hint.SelectKeys == null || hint.SelectKeys.Count == 0) return false;
-            var keys = new List<Model.Document.KeyRef>();
-            foreach (var k in hint.SelectKeys)
-                if (document.TryGetTrack(k.Track, out var t) && t.Curve.FindKeyIndex(k.Time) >= 0) keys.Add(k);
-            if (keys.Count == 0) return false;
-            selection.SetKeys(keys);
-            return true;
         }
     }
 }

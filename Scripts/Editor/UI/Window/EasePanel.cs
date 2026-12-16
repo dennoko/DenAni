@@ -135,7 +135,7 @@ namespace Dennokoworks.DenAni.Editor.UI.Window
             style.right = 8;
             style.top = 8;
             style.width = EasePanelMath.Width;
-            style.backgroundColor = new Color(0.12f, 0.12f, 0.12f, 0.92f);
+            style.backgroundColor = UiColors.EaseBackground;
             style.borderTopLeftRadius = 4;
             style.borderTopRightRadius = 4;
             style.borderBottomLeftRadius = 4;
@@ -397,7 +397,7 @@ namespace Dennokoworks.DenAni.Editor.UI.Window
                 // 制御点
                 if (ease.Kind != EaseKind.Hold)
                 {
-                    var color = bezier ? UiColors.CurveHandle : new Color(0.7f, 0.7f, 0.7f, 0.6f);
+                    var color = bezier ? UiColors.CurveHandle : UiColors.EaseHandleIdle;
                     for (int h = 0; h < 2; h++) Fill(p, EasePanelMath.HandlePixel(shown, h), EasePanelMath.HandleRadius, color);
                 }
             }
