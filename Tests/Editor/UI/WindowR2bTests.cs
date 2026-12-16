@@ -162,6 +162,19 @@ namespace Dennokoworks.DenAni.Tests.UI
         }
 
         [Test]
+        public void TransportBar_ChangesTheClipLength()
+        {
+            var bar = new TransportBar(m_Context);
+            bar.SetLength(m_Doc.LengthFrames + 30);
+            Assert.AreEqual(m_Doc.LengthFrames, bar.Q<IntegerField>(TransportBar.LengthFieldName).value);
+            int longer = m_Doc.LengthFrames;
+            bar.SetLength(longer - 10);
+            Assert.AreEqual(longer - 10, m_Doc.LengthFrames);
+            Assert.IsTrue(m_Session.Commands.Undo());
+            Assert.AreEqual(longer, m_Doc.LengthFrames);
+        }
+
+        [Test]
         public void SummaryColumnDrag_MovesThePoseColumn()
         {
             var members = new List<TrackId> { m_A.Id, m_B.Id };
