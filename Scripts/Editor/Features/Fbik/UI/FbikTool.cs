@@ -111,9 +111,15 @@ namespace Dennokoworks.DenAni.Editor.Features.Fbik.UI
         };
 
         private readonly Vector3[] m_Positions = new Vector3[7];
+        private readonly Quaternion[] m_Rotations = new Quaternion[7];
         private readonly bool[] m_Valid = new bool[7];
         private ChannelOverrideBuffer m_Overrides;
         private Vector3 m_DragPosition;
+        // 回転ギズモ（IM7）。回したら、そのドラッグの間は回転の目標も渡す
+        private bool m_RotTouched;
+        private Quaternion m_RotStart = Quaternion.identity;
+        private Quaternion m_RotDisplay = Quaternion.identity;
+        private Quaternion m_RotTarget = Quaternion.identity;
 
         public string Id => ToolId;
         public string TitleKey => "features.tool.fbik";
@@ -126,6 +132,7 @@ namespace Dennokoworks.DenAni.Editor.Features.Fbik.UI
             SceneDragState.End(this);
             var c = FbikToolState.Current;
             if (c != null && c.IsDragging) c.CancelDrag(m_Overrides);
+            m_RotTouched = false;
             m_Overrides = null;
         }
 
@@ -143,6 +150,7 @@ namespace Dennokoworks.DenAni.Editor.Features.Fbik.UI
             {
                 SceneDragState.End(this);
                 controller.CancelDrag(session.Overrides);
+                m_RotTouched = false;
                 GUIUtility.hotControl = 0;
                 context.RequestSample();
                 e.Use();
@@ -152,8 +160,12 @@ namespace Dennokoworks.DenAni.Editor.Features.Fbik.UI
             if (!controller.IsDragging && (e.type == EventType.Layout || e.type == EventType.Repaint))
             {
                 var pose = FbikController.SampleSessionPose(session);
-                controller.GetEffectorPositions(pose, Effectors, m_Positions, m_Valid);
-                for (int i = 0; i < m_Positions.Length; i++) m_Positions[i] = context.WorkspaceToWorld(m_Positions[i]);
+                controller.GetEffectorPoses(pose, Effectors, m_Positions, m_Rotations, m_Valid);
+                for (int i = 0; i < m_Positions.Length; i++)
+                {
+                    m_Positions[i] = context.WorkspaceToWorld(m_Positions[i]);
+                    m_Rotations[i] = context.WorkspaceToWorld(m_Rotations[i]);
+                }
             }
 
             for (int i = 0; i < Effectors.Count; i++)
@@ -170,31 +182,58 @@ namespace Dennokoworks.DenAni.Editor.Features.Fbik.UI
             var handlePos = controller.IsDragging ? m_DragPosition : m_Positions[sel];
             Handles.color = new Color(1f, 0.6f, 0.1f);
             Handles.SphereHandleCap(0, handlePos, Quaternion.identity, HandleUtility.GetHandleSize(handlePos) * 0.1f, EventType.Repaint);
+            // ハンドルの向き（Unity のピボットの向きに従う。回転のドラッグ中は開始時の向きに固定する）
+            var frame = m_RotTouched ? m_RotDisplay : Tools.pivotRotation == PivotRotation.Local ? m_Rotations[sel] : Quaternion.identity;
             EditorGUI.BeginChangeCheck();
-            var newPos = Handles.PositionHandle(handlePos, Quaternion.identity);
+            var newPos = Handles.PositionHandle(handlePos, frame);
             if (EditorGUI.EndChangeCheck())
             {
-                if (!controller.IsDragging)
-                {
-                    controller.BeginDrag(FbikController.SampleSessionPose(session), FbikToolState.Selected);
-                    var overrides = session.Overrides;
-                    SceneDragState.Begin(this, () =>
-                    {
-                        controller.CancelDrag(overrides);
-                        context.RequestSample();
-                    });
-                }
+                BeginIfNeeded(context, session, controller, handlePos);
                 m_DragPosition = newPos;
-                controller.UpdateDrag(context.WorldToWorkspace(newPos), null, session.Overrides);
+                controller.UpdateDrag(context.WorldToWorkspace(newPos), m_RotTouched ? context.WorldToWorkspace(m_RotTarget) : (Quaternion?)null, session.Overrides);
+                context.RequestSample();
+            }
+
+            // 回転ギズモ（IM7）: 目標の回転を XpbdBodySolver へ渡す
+            EditorGUI.BeginChangeCheck();
+            var newRot = Handles.RotationHandle(frame, controller.IsDragging ? m_DragPosition : handlePos);
+            if (EditorGUI.EndChangeCheck())
+            {
+                BeginIfNeeded(context, session, controller, handlePos);
+                if (!m_RotTouched)
+                {
+                    m_RotTouched = true;
+                    m_RotStart = m_Rotations[sel];
+                    m_RotDisplay = frame;
+                }
+                m_RotTarget = PoseToolMath.ResolveHandleRotationTarget(m_RotStart, m_RotDisplay, newRot);
+                controller.UpdateDrag(context.WorldToWorkspace(controller.IsDragging ? m_DragPosition : handlePos), context.WorldToWorkspace(m_RotTarget), session.Overrides);
                 context.RequestSample();
             }
             if (controller.IsDragging && GUIUtility.hotControl == 0)
             {
                 SceneDragState.End(this);
-                controller.EndDrag(session, context.WorldToWorkspace(m_DragPosition), null, context.AutoKey);
+                controller.EndDrag(session, context.WorldToWorkspace(m_DragPosition), m_RotTouched ? context.WorldToWorkspace(m_RotTarget) : (Quaternion?)null, context.AutoKey);
                 m_Positions[sel] = m_DragPosition;
+                if (m_RotTouched) m_Rotations[sel] = m_RotTarget;
+                m_RotTouched = false;
                 context.RequestSample();
             }
+        }
+
+        private void BeginIfNeeded(ToolContext context, EditSession session, FbikController controller, Vector3 startPosition)
+        {
+            if (controller.IsDragging) return;
+            m_RotTouched = false;
+            m_DragPosition = startPosition;
+            controller.BeginDrag(FbikController.SampleSessionPose(session), FbikToolState.Selected);
+            var overrides = session.Overrides;
+            SceneDragState.Begin(this, () =>
+            {
+                controller.CancelDrag(overrides);
+                m_RotTouched = false;
+                context.RequestSample();
+            });
         }
 
         private static int IndexOf(IkEffector effector)

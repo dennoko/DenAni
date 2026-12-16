@@ -61,6 +61,11 @@ namespace Dennokoworks.DenAni.Editor.Features
 
             RegisterUi();
             RegisterTooltips();
+            VrcLink.VrcLinkL10n.RegisterAll(); // IM9、IM11
+            PoseLibrary.PoseLibraryL10n.Register(); // IM5 / IM6
+            Trail.TrailL10n.Register(); // IM4
+            CameraWork.CameraL10n.Register(); // IM12
+            Polish.PolishL10n.Register(); // IM8
         }
 
         /// <summary>WP5b の UI（パネル、ツール、ツールバー）の文字列。</summary>

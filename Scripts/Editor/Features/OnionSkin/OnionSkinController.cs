@@ -14,7 +14,7 @@ namespace Dennokoworks.DenAni.Editor.Features.OnionSkin
     /// セッションのプレビューで別のフレームをサンプリングして、アバターのメッシュをベイクする。<see cref="EndCapture"/> で現在フレームに戻す
     /// （SessionRuntime.SampleNow）。上書きバッファは残像に含めない。
     /// </summary>
-    public sealed class PreviewOnionSkinSampler : IOnionSkinSampler
+    public sealed class PreviewOnionSkinSampler : IOnionSkinSampler, IOnionSkinSignatureSource
     {
         private readonly SessionRuntime m_Runtime;
 
@@ -32,8 +32,40 @@ namespace Dennokoworks.DenAni.Editor.Features.OnionSkin
             var preview = m_Runtime.Preview;
             if (preview == null) return null;
             var compiled = session.Compiler.Compile(CompileMode.Preview);
-            preview.Sample(compiled, null, FrameMath.FrameToTime(frame, session.Document.FrameRate));
-            return Bake(root, frame);
+            float time = FrameMath.FrameToTime(frame, session.Document.FrameRate);
+            preview.Sample(compiled, null, time);
+            var snap = Bake(root, frame);
+            if (TryComputeSignature(compiled, time, out var sig)) snap.Signature = sig;
+            return snap;
+        }
+
+        public bool TryGetSignature(int frame, out ulong signature)
+        {
+            signature = 0UL;
+            var session = m_Runtime.Session;
+            if (session == null) return false;
+            var compiled = session.Compiler.Compile(CompileMode.Preview);
+            return TryComputeSignature(compiled, FrameMath.FrameToTime(frame, session.Document.FrameRate), out signature);
+        }
+
+        /// <summary>
+        /// 時刻 time の全チャンネルの値のハッシュ（FNV-1a、0 を避ける）。Passthrough（オブジェクト参照など）の
+        /// カーブがあるときは、値で同一と言い切れないので false。
+        /// </summary>
+        public static bool TryComputeSignature(CompiledClip compiled, float time, out ulong signature)
+        {
+            signature = 0UL;
+            if (compiled == null || compiled.ObjectReferenceTracks.Count > 0) return false;
+            ulong h = 14695981039346656037UL;
+            foreach (var ch in compiled.Channels)
+            {
+                var c = compiled.Curves[ch];
+                if (c.IsPassthrough) return false;
+                h = (h ^ (ulong)ch.GetHashCode()) * 1099511628211UL;
+                h = (h ^ (uint)BitConverter.SingleToInt32Bits(c.Evaluate(time))) * 1099511628211UL;
+            }
+            signature = h == 0UL ? 1UL : h;
+            return true;
         }
 
         public void EndCapture() => m_Runtime.SampleNow();

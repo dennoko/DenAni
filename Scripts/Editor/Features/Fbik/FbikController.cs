@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using Dennokoworks.DenAni.Editor.Core.Operations;
 using Dennokoworks.DenAni.Editor.Core.Session;
 using Dennokoworks.DenAni.Editor.Features.Colliders;
@@ -91,6 +92,15 @@ namespace Dennokoworks.DenAni.Editor.Features.Fbik
         private HumanPoseData m_BasePose;
         private IkEffector m_DragEffector;
         private bool m_Dragging;
+        // ドラッグ中の間引き（IM10）: 直前の UpdateDrag の目標と、所要時間（変換を含む）、終了時刻
+        private static readonly double s_TicksToMs = 1000.0 / Stopwatch.Frequency;
+        private bool m_HasLastTarget;
+        private Vector3 m_LastPosition;
+        private Quaternion? m_LastRotation;
+        private double m_LastCostMs;
+        private long m_LastEndTicks;
+        /// <summary>ドラッグ中に、目標が同じ、または解が追いつかないために解を省いた回数（診断用）。</summary>
+        public int SkippedUpdates { get; private set; }
 
         public FbikController(IHumanoidPoseConverter converter, RigDescriptor rig, bool ownsConverter = false)
         {
@@ -174,6 +184,9 @@ namespace Dennokoworks.DenAni.Editor.Features.Fbik
             m_DragEffector = effector;
             m_Dragging = true;
             m_Budget.Reset();
+            m_HasLastTarget = false;
+            m_LastCostMs = 0;
+            SkippedUpdates = 0;
             m_SceneContacts?.Prepare();
         }
 
@@ -191,12 +204,30 @@ namespace Dennokoworks.DenAni.Editor.Features.Fbik
         public IkBakeResult UpdateDrag(Vector3 position, Quaternion? rotation, ChannelOverrideBuffer overrides)
         {
             if (!m_Dragging) throw new InvalidOperationException("BeginDrag has not been called.");
+            // 間引き: 目標が前回と同じなら解き直さない。変換を含む 1 回が予算の 3 倍を超える重さで、前回から
+            // その所要時間が経っていなければ、この更新は省く（確定の EndDrag が最後の目標で解き直す）
+            long now = Stopwatch.GetTimestamp();
+            if (m_HasLastTarget && LastResult != null)
+            {
+                bool same = position == m_LastPosition && Nullable.Equals(rotation, m_LastRotation);
+                bool behind = m_LastCostMs > m_Budget.BudgetMilliseconds * 3.0 && (now - m_LastEndTicks) * s_TicksToMs < m_LastCostMs;
+                if (same || behind)
+                {
+                    SkippedUpdates++;
+                    return m_Result;
+                }
+            }
             BuildRequest(position, rotation);
             m_Solver.IterationsOverride = m_Budget.Current;
             m_Baker.Bake(m_BasePose, m_Request, m_Solver, m_BaseWorkspace, m_Result);
             m_Budget.Report(m_Solver.LastSolveMilliseconds);
             overrides?.SetInteraction(m_Result.Values);
             LastResult = m_Result;
+            m_HasLastTarget = true;
+            m_LastPosition = position;
+            m_LastRotation = rotation;
+            m_LastEndTicks = Stopwatch.GetTimestamp();
+            m_LastCostMs = (m_LastEndTicks - now) * s_TicksToMs;
             return m_Result;
         }
 
@@ -262,6 +293,24 @@ namespace Dennokoworks.DenAni.Editor.Features.Fbik
             }
         }
 
+        /// <summary>
+        /// 姿勢での各エフェクターの位置と回転（回転ギズモの表示用。IM7）。positions、rotations、valid は effectors と同じ長さ以上。
+        /// リグにボーンが無いエフェクターは valid が false。
+        /// </summary>
+        public void GetEffectorPoses(IReadOnlyChannelValues pose, IReadOnlyList<IkEffector> effectors, Vector3[] positions, Quaternion[] rotations, bool[] valid)
+        {
+            if (pose == null) throw new ArgumentNullException(nameof(pose));
+            if (effectors == null) throw new ArgumentNullException(nameof(effectors));
+            m_Converter.MusclesToWorkspace(PoseSampling.ToHumanPose(pose), m_MeasureWorkspace);
+            for (int i = 0; i < effectors.Count; i++)
+            {
+                int bone = IkRequest.BoneIndexOf(m_Rig, effectors[i]);
+                valid[i] = bone >= 0;
+                positions[i] = bone >= 0 ? m_MeasureWorkspace.GetWorldPosition(bone) : Vector3.zero;
+                rotations[i] = bone >= 0 ? m_MeasureWorkspace.GetWorldRotation(bone) : Quaternion.identity;
+            }
+        }
+
         /// <summary>姿勢の重心（ワールド座標。P2-FBIK-06）。</summary>
         public Vector3 ComputeCenterOfMass(IReadOnlyChannelValues pose)
         {
@@ -283,7 +332,8 @@ namespace Dennokoworks.DenAni.Editor.Features.Fbik
                 PinIfOther(IkEffector.LeftHand);
                 PinIfOther(IkEffector.RightHand);
             }
-            var goal = rotation.HasValue ? EffectorGoal.AtPose(position, rotation.Value) : EffectorGoal.AtPosition(position);
+            // 回転の目標は XpbdBodySolver が受ける（手足・Hips・Chest・Head）。手足はねじれを前腕・下腿へ分配する（IM7）
+            var goal = rotation.HasValue ? EffectorGoal.AtPose(position, rotation.Value, 1f) : EffectorGoal.AtPosition(position);
             m_Request.Set(m_DragEffector, goal);
         }
 

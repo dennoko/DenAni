@@ -22,7 +22,12 @@ namespace Dennokoworks.DenAni.Editor.Features.Layers
         /// <summary>スカラーのチャンネルのカーブ（グループの合成では null）。</summary>
         public IReadOnlyCurve Curve { get; }
         public LayerBlendMode Mode => Layer.Properties.Mode;
+        /// <summary>固定のウェイト（ウェイトのカーブがあるときは <see cref="WeightAt"/> を使う）。</summary>
         public float Weight => Layer.Properties.Weight;
+        /// <summary>time でのウェイト（カーブがあれば評価値）。</summary>
+        public float WeightAt(float time) => Layer.Properties.WeightAt(time);
+        /// <summary>ウェイトが全時刻で 1（Override の直接コピーが許される）か。</summary>
+        public bool IsFullWeight => !Layer.Properties.HasWeightCurve && Layer.Properties.Weight >= 1f;
     }
 
     /// <summary>
@@ -81,7 +86,7 @@ namespace Dennokoworks.DenAni.Editor.Features.Layers
         /// <summary>1 つのレイヤーを base に重ねた値（スカラー）。</summary>
         public static float ApplyScalar(float baseValue, in LayerContribution c, float time)
         {
-            float w = c.Weight;
+            float w = c.WeightAt(time);
             float v = c.Curve.Evaluate(time);
             if (c.Mode == LayerBlendMode.Additive)
             {
@@ -140,7 +145,7 @@ namespace Dennokoworks.DenAni.Editor.Features.Layers
         {
             if (contributors == null || contributors.Count == 0) return baseCurve;
             var first = contributors[0];
-            if (baseCurve == null && contributors.Count == 1 && first.Mode == LayerBlendMode.Override && first.Weight >= 1f)
+            if (baseCurve == null && contributors.Count == 1 && first.Mode == LayerBlendMode.Override && first.IsFullWeight)
                 return new CompiledCurve(channel, first.Curve.Keys, first.Curve.PreWrapMode, first.Curve.PostWrapMode);
 
             int last = LastFrame(lengthFrames, frameRate, baseCurve?.Keys, contributors);
@@ -175,7 +180,7 @@ namespace Dennokoworks.DenAni.Editor.Features.Layers
             for (int i = 0; i < 4; i++) if (baseCurves != null && baseCurves[i] != null) baseMissing = false;
 
             var first = contributors[0];
-            if (baseMissing && contributors.Count == 1 && first.Mode == LayerBlendMode.Override && first.Weight >= 1f)
+            if (baseMissing && contributors.Count == 1 && first.Mode == LayerBlendMode.Override && first.IsFullWeight)
             {
                 var direct = new CompiledCurve[4];
                 bool complete = true;
@@ -210,7 +215,7 @@ namespace Dennokoworks.DenAni.Editor.Features.Layers
                     Quaternion lr = c.Mode == LayerBlendMode.Additive
                         ? EvaluateLayerQuaternion(i => layer.TryGetCurve(members[i], out var lc) && lc.Count > 0 ? lc : null, layer.Properties.AdditiveReferenceTime)
                         : PoseMath.Identity;
-                    q = ApplyRotation(q, lv, lr, c.Mode, c.Weight);
+                    q = ApplyRotation(q, lv, lr, c.Mode, c.WeightAt(t));
                 }
                 q = PoseMath.Normalize(q);
                 keys[0][f] = new Key(t, q.x);

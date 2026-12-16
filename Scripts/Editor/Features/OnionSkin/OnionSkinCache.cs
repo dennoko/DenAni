@@ -29,6 +29,11 @@ namespace Dennokoworks.DenAni.Editor.Features.OnionSkin
         public OnionSkinSnapshot(int frame) { Frame = frame; }
 
         public int Frame { get; }
+        /// <summary>
+        /// このスナップショットを作ったときの姿勢の署名（<see cref="IOnionSkinSignatureSource"/>）。0 は「署名なし」で、世代が変わったら必ず作り直す。
+        /// 編集のあとで署名が同じなら、BakeMesh をやり直さずに使い回す（IM10）。
+        /// </summary>
+        public ulong Signature { get; set; }
         public IReadOnlyList<Entry> Entries => m_Entries;
         public bool IsDisposed { get; private set; }
 
@@ -55,30 +60,56 @@ namespace Dennokoworks.DenAni.Editor.Features.OnionSkin
     public sealed class OnionSkinCache : IDisposable
     {
         private readonly Dictionary<int, OnionSkinSnapshot> m_Snapshots = new Dictionary<int, OnionSkinSnapshot>();
+        // 世代が変わったあと、まだ姿勢の署名を確かめていないフレーム（TryGet / Contains では「無い」扱い）
+        private readonly HashSet<int> m_Stale = new HashSet<int>();
 
         /// <summary>キャッシュの内容が対応する世代番号。</summary>
         public long Revision { get; private set; } = long.MinValue;
 
         public int Count => m_Snapshots.Count;
 
-        /// <summary>世代番号が違えば全部捨てる。捨てたら true。</summary>
-        public bool Validate(long revision)
+        /// <summary>
+        /// 世代番号が違えば全部捨てる（keepStale が true なら、捨てずに「古い」印を付ける。
+        /// <see cref="TryGetStale"/> と <see cref="Refresh"/> で署名が同じものだけ復活させる）。変わったら true。
+        /// </summary>
+        public bool Validate(long revision, bool keepStale = false)
         {
             if (revision == Revision) return false;
-            Clear();
+            if (keepStale)
+            {
+                foreach (var f in m_Snapshots.Keys) m_Stale.Add(f);
+            }
+            else Clear();
             Revision = revision;
             return true;
         }
 
-        public bool TryGet(int frame, out OnionSkinSnapshot snapshot) => m_Snapshots.TryGetValue(frame, out snapshot);
+        /// <summary>新しい（古い印の無い）スナップショット。</summary>
+        public bool TryGet(int frame, out OnionSkinSnapshot snapshot)
+        {
+            if (m_Stale.Contains(frame)) { snapshot = null; return false; }
+            return m_Snapshots.TryGetValue(frame, out snapshot);
+        }
 
-        public bool Contains(int frame) => m_Snapshots.ContainsKey(frame);
+        public bool Contains(int frame) => m_Snapshots.ContainsKey(frame) && !m_Stale.Contains(frame);
+
+        /// <summary>古い印の付いたスナップショット。</summary>
+        public bool TryGetStale(int frame, out OnionSkinSnapshot snapshot)
+        {
+            if (m_Stale.Contains(frame) && m_Snapshots.TryGetValue(frame, out snapshot)) return true;
+            snapshot = null;
+            return false;
+        }
+
+        /// <summary>古い印を外す（今の世代でも同じ姿勢だと確かめたとき）。</summary>
+        public void Refresh(int frame) => m_Stale.Remove(frame);
 
         public void Put(OnionSkinSnapshot snapshot)
         {
             if (snapshot == null) return;
             if (m_Snapshots.TryGetValue(snapshot.Frame, out var old) && !ReferenceEquals(old, snapshot)) old.Dispose();
             m_Snapshots[snapshot.Frame] = snapshot;
+            m_Stale.Remove(snapshot.Frame);
         }
 
         /// <summary>keep に無いフレームを捨てる（メモリを抑える）。</summary>
@@ -90,6 +121,7 @@ namespace Dennokoworks.DenAni.Editor.Features.OnionSkin
             {
                 m_Snapshots[f].Dispose();
                 m_Snapshots.Remove(f);
+                m_Stale.Remove(f);
             }
             return remove.Count;
         }
@@ -98,6 +130,7 @@ namespace Dennokoworks.DenAni.Editor.Features.OnionSkin
         {
             foreach (var s in m_Snapshots.Values) s.Dispose();
             m_Snapshots.Clear();
+            m_Stale.Clear();
         }
 
         public void Dispose()
@@ -115,6 +148,16 @@ namespace Dennokoworks.DenAni.Editor.Features.OnionSkin
 
         /// <summary>一連の Capture の後に呼ぶ（プレビューを現在フレームに戻す）。</summary>
         void EndCapture();
+    }
+
+    /// <summary>
+    /// 姿勢の署名を作れる <see cref="IOnionSkinSampler"/>（IM10）。世代が変わったとき、そのフレームの姿勢が変わっていなければ
+    /// BakeMesh をやり直さずにキャッシュを使い回すために、Updater が署名を比べる。
+    /// </summary>
+    public interface IOnionSkinSignatureSource
+    {
+        /// <summary>frame の姿勢の署名（0 以外）。作れない（署名で同一と言い切れない）ときは false。BakeMesh はしない。</summary>
+        bool TryGetSignature(int frame, out ulong signature);
     }
 
     /// <summary>
@@ -146,7 +189,8 @@ namespace Dennokoworks.DenAni.Editor.Features.OnionSkin
         /// </summary>
         public int Update(IReadOnlyList<OnionSkinGhost> plan, long revision, float budgetMilliseconds)
         {
-            m_Cache.Validate(revision);
+            var signatures = m_Sampler as IOnionSkinSignatureSource;
+            m_Cache.Validate(revision, signatures != null);
             if (plan == null || plan.Count == 0)
             {
                 m_Cache.Retain(null);
@@ -156,6 +200,16 @@ namespace Dennokoworks.DenAni.Editor.Features.OnionSkin
             var keep = new HashSet<int>();
             foreach (var g in plan) keep.Add(g.Frame);
             m_Cache.Retain(keep);
+
+            // 世代が変わっても姿勢が同じフレームは作り直さない（編集のあったフレームだけ BakeMesh する）
+            if (signatures != null)
+            {
+                foreach (var g in plan)
+                {
+                    if (!m_Cache.TryGetStale(g.Frame, out var old)) continue;
+                    if (old.Signature != 0UL && signatures.TryGetSignature(g.Frame, out var sig) && sig == old.Signature) m_Cache.Refresh(g.Frame);
+                }
+            }
 
             // 近い順（|Offset| の小さい順）
             var order = new List<OnionSkinGhost>(plan);

@@ -115,12 +115,15 @@ namespace Dennokoworks.DenAni.Editor.Features.Layers
         [SerializeField] private bool m_Solo;
         [SerializeField] private LayerMaskData m_Mask = new LayerMaskData();
         [SerializeField] private float m_AdditiveReferenceTime;
+        // 時間で変わるウェイト（IM11）。キーが無ければ使わず、m_Weight の固定値になる（古いデータとの互換）。
+        [SerializeField] private Curve m_WeightCurve = new Curve();
 
         public LayerProperties() { }
 
         public LayerProperties(string name, LayerBlendMode mode, float weight = 1f, bool muted = false, bool solo = false,
-            LayerMaskData mask = null, float additiveReferenceTime = 0f)
+            LayerMaskData mask = null, float additiveReferenceTime = 0f, IReadOnlyCurve weightCurve = null)
         {
+            m_WeightCurve = weightCurve != null && weightCurve.Count > 0 ? weightCurve.Clone() : new Curve();
             m_Name = name ?? string.Empty;
             m_Mode = mode;
             m_Weight = Clamp01(weight);
@@ -134,6 +137,22 @@ namespace Dennokoworks.DenAni.Editor.Features.Layers
         public LayerBlendMode Mode => m_Mode;
         /// <summary>ウェイト（0..1）。</summary>
         public float Weight => Clamp01(m_Weight);
+        /// <summary>時間で変わるウェイトのカーブ（キーが無ければ null。あれば <see cref="Weight"/> の固定値の代わりに使う）。</summary>
+        public IReadOnlyCurve WeightCurve => m_WeightCurve != null && m_WeightCurve.Count > 0 ? m_WeightCurve : null;
+        /// <summary>時間で変わるウェイトのカーブを持つか。</summary>
+        public bool HasWeightCurve => m_WeightCurve != null && m_WeightCurve.Count > 0;
+        /// <summary>time でのウェイト（0..1。カーブがあれば評価値、なければ固定値）。</summary>
+        public float WeightAt(float time) => HasWeightCurve ? Clamp01(m_WeightCurve.Evaluate(time)) : Clamp01(m_Weight);
+        /// <summary>どの時刻でもウェイトが 0 か（カーブがあれば、すべてのキーの値が 0 以下）。</summary>
+        public bool IsWeightZero
+        {
+            get
+            {
+                if (!HasWeightCurve) return Weight <= 0f;
+                for (int i = 0; i < m_WeightCurve.Count; i++) if (m_WeightCurve[i].Value > 0f) return false;
+                return true;
+            }
+        }
         public bool Muted => m_Muted;
         public bool Solo => m_Solo;
         public LayerMaskData Mask => m_Mask ?? (m_Mask = new LayerMaskData());
@@ -146,15 +165,24 @@ namespace Dennokoworks.DenAni.Editor.Features.Layers
         public LayerProperties WithMuted(bool muted) => Copy(p => p.m_Muted = muted);
         public LayerProperties WithSolo(bool solo) => Copy(p => p.m_Solo = solo);
         public LayerProperties WithMask(LayerMaskData mask) => Copy(p => p.m_Mask = mask != null ? mask.Clone() : new LayerMaskData());
+        /// <summary>ウェイトのカーブを置き換えたコピー（null かキー無しで解除して固定値に戻す）。</summary>
+        public LayerProperties WithWeightCurve(IReadOnlyCurve curve) => Copy(p => p.m_WeightCurve = curve != null && curve.Count > 0 ? curve.Clone() : new Curve());
         public LayerProperties WithAdditiveReferenceTime(float time) => Copy(p => p.m_AdditiveReferenceTime = float.IsNaN(time) ? 0f : time);
 
-        public LayerProperties Clone() => new LayerProperties(Name, m_Mode, m_Weight, m_Muted, m_Solo, Mask, m_AdditiveReferenceTime);
+        public LayerProperties Clone() => new LayerProperties(Name, m_Mode, m_Weight, m_Muted, m_Solo, Mask, m_AdditiveReferenceTime, m_WeightCurve);
 
         public bool ContentEquals(LayerProperties other)
         {
             if (other == null) return false;
             return Name == other.Name && m_Mode == other.m_Mode && Weight.Equals(other.Weight) && m_Muted == other.m_Muted &&
-                   m_Solo == other.m_Solo && m_AdditiveReferenceTime.Equals(other.m_AdditiveReferenceTime) && Mask.ContentEquals(other.Mask);
+                   m_Solo == other.m_Solo && m_AdditiveReferenceTime.Equals(other.m_AdditiveReferenceTime) && Mask.ContentEquals(other.Mask) &&
+                   WeightCurveEquals(other);
+        }
+
+        private bool WeightCurveEquals(LayerProperties other)
+        {
+            if (HasWeightCurve != other.HasWeightCurve) return false;
+            return !HasWeightCurve || m_WeightCurve.ContentEquals(other.m_WeightCurve);
         }
 
         private LayerProperties Copy(Action<LayerProperties> change)

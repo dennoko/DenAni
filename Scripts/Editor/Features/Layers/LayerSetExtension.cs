@@ -66,7 +66,7 @@ namespace Dennokoworks.DenAni.Editor.Features.Layers
 
         /// <summary>レイヤーが合成に寄与するか（ミュートでなく、ウェイトが 0 でなく、ソロの条件を満たす）。</summary>
         public bool IsEffective(AnimationLayer layer) =>
-            layer != null && !layer.Properties.Muted && layer.Properties.Weight > 0f && (!HasSolo || layer.Properties.Solo);
+            layer != null && !layer.Properties.Muted && !layer.Properties.IsWeightZero && (!HasSolo || layer.Properties.Solo);
 
         /// <summary>すべてのレイヤーのチャンネルを result に加える。</summary>
         public void CollectChannels(ISet<ChannelId> result)
@@ -127,6 +127,12 @@ namespace Dennokoworks.DenAni.Editor.Features.Layers
                     excludedPaths = new List<string>(p.Mask.ExcludedPaths),
                     additiveReferenceTimeBits = Bits(p.AdditiveReferenceTime),
                 };
+                if (p.HasWeightCurve)
+                {
+                    ld.weightPreWrap = (int)p.WeightCurve.PreWrapMode;
+                    ld.weightPostWrap = (int)p.WeightCurve.PostWrapMode;
+                    foreach (var k in p.WeightCurve.Keys) WriteKey(k, ld.weightKeys);
+                }
                 foreach (var t in l.Tracks)
                 {
                     var td = new LayerTrackDto
@@ -157,8 +163,15 @@ namespace Dennokoworks.DenAni.Editor.Features.Layers
             {
                 if (ld == null || ld.id <= 0 || Find(ld.id) != null) continue;
                 var mode = Enum.IsDefined(typeof(LayerBlendMode), ld.mode) ? (LayerBlendMode)ld.mode : LayerBlendMode.Override;
+                Curve weightCurve = null;
+                if (ld.weightKeys != null && ld.weightKeys.Count >= KeyInts)
+                {
+                    var wk = new List<Key>();
+                    for (int i = 0; i + KeyInts <= ld.weightKeys.Count; i += KeyInts) wk.Add(ReadKey(ld.weightKeys, i));
+                    weightCurve = new Curve(wk) { PreWrapMode = (WrapMode)ld.weightPreWrap, PostWrapMode = (WrapMode)ld.weightPostWrap };
+                }
                 var props = new LayerProperties(ld.name, mode, Float(ld.weightBits), ld.muted, ld.solo,
-                    new LayerMaskData(ld.humanParts, ld.includeNonHumanoid, ld.excludedPaths), Float(ld.additiveReferenceTimeBits));
+                    new LayerMaskData(ld.humanParts, ld.includeNonHumanoid, ld.excludedPaths), Float(ld.additiveReferenceTimeBits), weightCurve);
                 var layer = new AnimationLayer(ld.id, props);
                 if (ld.tracks != null)
                 {
@@ -235,6 +248,10 @@ namespace Dennokoworks.DenAni.Editor.Features.Layers
             public bool includeNonHumanoid;
             public List<string> excludedPaths = new List<string>();
             public int additiveReferenceTimeBits;
+            // 時間で変わるウェイト（IM11。無ければ空。古いジャーナルには無い）
+            public int weightPreWrap;
+            public int weightPostWrap;
+            public List<int> weightKeys = new List<int>();
             public List<LayerTrackDto> tracks = new List<LayerTrackDto>();
         }
 

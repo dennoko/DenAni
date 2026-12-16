@@ -4,10 +4,14 @@ using Dennokoworks.DenAni.Editor.Core.Extensibility;
 using Dennokoworks.DenAni.Editor.Core.Session;
 using Dennokoworks.DenAni.Editor.Core.Vrc;
 using Dennokoworks.DenAni.Editor.Features.Common.UI;
+using Dennokoworks.DenAni.Editor.Features.Layers;
 using Dennokoworks.DenAni.Editor.UI.Extensibility;
+using Dennokoworks.DenAni.Model.Channels;
+using Dennokoworks.DenAni.Model.Compilation;
 using Dennokoworks.DenAni.Model.Document;
 using Dennokoworks.DenAni.Model.Extensions;
 using UnityEditor;
+using UnityEditor.UIElements;
 using UnityEngine;
 using UnityEngine.UIElements;
 using L10n = Dennokoworks.DenAni.Editor.Core.Localization.L10n;
@@ -15,9 +19,10 @@ using L10n = Dennokoworks.DenAni.Editor.Core.Localization.L10n;
 namespace Dennokoworks.DenAni.Editor.Features.VrcChecks.UI
 {
     /// <summary>
-    /// VRC のチェックのパネル（WP5b）: PhysBone の Is Animated の範囲、Write Defaults の混在、エミュレーターの状態。
-    /// 検査は VRC モジュールの検査器（<see cref="VrcCheckRunner"/>）で、Fix があれば修正ボタンを出す（Unity の Undo に記録される）。
-    /// VRC SDK が無いプロジェクトでは検査器が無いので、パネルは出ない（<see cref="IsAvailable"/>）。
+    /// VRC のチェックのパネル（WP5b、IM9）: PhysBone の Is Animated の範囲、Write Defaults の混在、エミュレーターの状態、
+    /// ループと終端、エモート用の検査（基準のポーズ付き）。
+    /// 検査は VRC モジュールの検査器とクリップの検査器（<see cref="VrcCheckRunner"/>）で、Fix があれば修正ボタンを出す（Unity の Undo に記録される）。
+    /// VRC SDK が無いプロジェクトでも、クリップの検査器（ループ、エモート）があるので出る（<see cref="IsAvailable"/>）。
     /// </summary>
     [DenAniExtension(PanelId, Order = 160)]
     public sealed class VrcChecksPanel : IPanelProvider, IPanelCategory, IEmbeddedPanel
@@ -32,7 +37,7 @@ namespace Dennokoworks.DenAni.Editor.Features.VrcChecks.UI
         public string TitleKey => "features.panel.vrcChecks";
         public PanelPlacement Placement => PanelPlacement.Right;
         public int Order => 160;
-        public bool IsAvailable(EditSession session) => session != null && VrcCheckRunner.HasVrcModule;
+        public bool IsAvailable(EditSession session) => session != null && VrcCheckRunner.HasChecks;
 
         public VisualElement Create(PanelContext context)
         {
@@ -59,6 +64,16 @@ namespace Dennokoworks.DenAni.Editor.Features.VrcChecks.UI
                 foreach (var issue in list) issues.Add(IssueRow(context, issue));
             }));
             root.Add(issues);
+
+            // ループとエモート（SDK に依存しない）
+            root.Add(FeatureUi.Header("features.vrc.clipChecks"));
+            var refClip = new ObjectField(L10n.Get("features.vrc.emoteReference")) { objectType = typeof(AnimationClip), allowSceneObjects = false, tooltip = FeatureUi.TooltipOf("features.vrc.emoteReference") };
+            var refTime = new FloatField(L10n.Get("features.vrc.emoteReferenceTime")) { value = 0f, tooltip = FeatureUi.TooltipOf("features.vrc.emoteReferenceTime") };
+            var clipIssues = new VisualElement();
+            root.Add(refClip);
+            root.Add(refTime);
+            root.Add(FeatureUi.Button("features.vrc.clipChecksRun", () => RunClipChecks(context, clipIssues, refClip.value as AnimationClip, refTime.value)));
+            root.Add(clipIssues);
 
             // Write Defaults（アバターの Animator のコントローラー。SDK に依存しない）
             root.Add(FeatureUi.Header("features.vrc.wd"));
@@ -108,6 +123,53 @@ namespace Dennokoworks.DenAni.Editor.Features.VrcChecks.UI
             root.Add(FeatureUi.Button("features.vrc.refresh", RefreshEmulators));
             RefreshEmulators();
             return root;
+        }
+
+        /// <summary>ループとエモートの検査を実行して一覧に出す（基準のクリップがあれば、エモートの先頭と末尾をそのポーズと比べる）。</summary>
+        private static void RunClipChecks(PanelContext context, VisualElement list, AnimationClip reference, float referenceTime)
+        {
+            list.Clear();
+            var session = context.Session;
+            if (session == null) return;
+            try
+            {
+                var compiled = session.Compiler.Compile(CompileMode.Save);
+                var vctx = new ValidationContext(ValidationStage.Save)
+                {
+                    AvatarRoot = session.Avatar?.Root,
+                    Avatar = session.Avatar,
+                    Clip = session.TargetClip,
+                    Compiled = compiled,
+                    OwnAnimationModeActive = true,
+                };
+                var issues = ValidationRunner.Run(new IValidator[] { new LoopEndValidator() }, vctx);
+                var options = new EmoteCheckOptions();
+                if (reference != null) options.ReferencePose = PoseBlend.SampleClip(reference, Mathf.Max(0f, referenceTime), session.Avatar?.Root);
+                issues.AddRange(EmoteCheckIssues.Build(EmoteChecks.Analyze(compiled, options), "clipcheck.emote", options));
+                if (issues.Count == 0) list.Add(new Label(L10n.Get("features.vrc.noIssues")));
+                foreach (var issue in issues) list.Add(IssueRow(context, issue));
+                if (!HasCode(issues, LoopChecks.MismatchCode)) return;
+                // 「ループ合わせ」（IM8）へ誘導する（実装があるときだけ）
+                var channels = new List<ChannelId>();
+                foreach (var d in LoopChecks.Analyze(compiled).Mismatches) channels.Add(d.Channel);
+                foreach (var launcher in ExtensionRegistry.GetAll<ILoopFitLauncher>())
+                {
+                    var l = launcher;
+                    var b = new Button(() => l.Launch(session, channels)) { text = L10n.Get(l.LabelKey), tooltip = L10n.Get("features.vrc.loopFit.tooltip") };
+                    list.Add(b);
+                }
+            }
+            catch (Exception e)
+            {
+                Debug.LogException(e);
+                list.Add(FeatureUi.Help(e.Message, HelpBoxMessageType.Error));
+            }
+        }
+
+        private static bool HasCode(List<ValidationIssue> issues, string code)
+        {
+            foreach (var i in issues) if (i.Code == code) return true;
+            return false;
         }
 
         private static VisualElement IssueRow(PanelContext context, ValidationIssue issue)

@@ -62,10 +62,30 @@ namespace Dennokoworks.DenAni.Editor.Features.Layers.UI
             root.Add(FeatureUi.Header("features.layers.list"));
             var empty = new Label(L10n.Get(LayerOperations.NoLayersKey));
             root.Add(empty);
+            // 合成の表示（P2-LAY-10）: 寄与しているレイヤーの数とソロの状態
+            var summary = new Label { tooltip = L10n.Get("features.layers.summary.tooltip") };
+            summary.style.marginBottom = 2;
+            root.Add(summary);
+            var clearSolo = FeatureUi.Button("features.layers.clearSolo", () =>
+            {
+                var ext = context.Document?.GetExtension<LayerSetExtension>();
+                if (ext == null) return;
+                var composite = new Dennokoworks.DenAni.Model.Commands.CompositeCommand("cmd.layer.properties");
+                foreach (var l in ext.Layers)
+                {
+                    if (!l.Properties.Solo) continue;
+                    var cmd = LayerPropertiesCommand.Create(context.Document, l.Id, l.Properties.WithSolo(false));
+                    if (cmd != null) composite.Add(cmd);
+                }
+                if (!composite.IsEmpty && context.Execute(composite)) context.RequestSample();
+            });
+            root.Add(clearSolo);
             var list = new VisualElement();
             root.Add(list);
             var mergeAll = FeatureUi.Button("features.layers.mergeAll", () => FeatureUi.Run(context, MergeLayersOperation.Build(context.Document)));
             root.Add(mergeAll);
+            root.Add(PoseBlendSection.Create(context));
+            root.Add(FlattenPreviewSection.Create(context));
 
             var rows = new Dictionary<int, LayerRow>();
             string signature = null;
@@ -78,6 +98,11 @@ namespace Dennokoworks.DenAni.Editor.Features.Layers.UI
                 notice.style.display = has ? DisplayStyle.Flex : DisplayStyle.None;
                 empty.style.display = has ? DisplayStyle.None : DisplayStyle.Flex;
                 mergeAll.SetEnabled(has);
+                var layerSet = doc.GetExtension<LayerSetExtension>();
+                int soloCount = LayerStatus.CountSolo(layerSet);
+                summary.style.display = has ? DisplayStyle.Flex : DisplayStyle.None;
+                summary.text = L10n.Format("features.layers.summary", LayerStatus.CountActive(layerSet), layers.Count, soloCount);
+                clearSolo.style.display = soloCount > 0 ? DisplayStyle.Flex : DisplayStyle.None;
                 string sig = Signature(layers);
                 if (sig != signature)
                 {
@@ -92,7 +117,7 @@ namespace Dennokoworks.DenAni.Editor.Features.Layers.UI
                     }
                 }
                 for (int i = 0; i < layers.Count; i++)
-                    if (rows.TryGetValue(layers[i].Id, out var row)) row.Update(layers[i], i, layers.Count);
+                    if (rows.TryGetValue(layers[i].Id, out var row)) row.Update(layers[i], i, layers.Count, LayerStatus.KindOf(layerSet, layers[i]));
             }
             context.Changed += change =>
             {
@@ -146,6 +171,8 @@ namespace Dennokoworks.DenAni.Editor.Features.Layers.UI
             private readonly PanelContext m_Context;
             private readonly int m_Id;
             private readonly Label m_Title;
+            private readonly Label m_Status;
+            private readonly VisualElement m_WeightFill;
             private readonly TextField m_Name;
             private readonly EnumField m_Mode;
             private readonly Slider m_Weight;
@@ -174,6 +201,19 @@ namespace Dennokoworks.DenAni.Editor.Features.Layers.UI
                 m_Title = new Label();
                 m_Title.style.unityFontStyleAndWeight = FontStyle.Bold;
                 Root.Add(m_Title);
+
+                // 合成の表示: 状態（寄与している / ミュート / ソロの外 / ウェイト 0）とウェイトの細いバー
+                m_Status = new Label { tooltip = L10n.Get("features.layers.status.tooltip") };
+                Root.Add(m_Status);
+                var bar = new VisualElement { tooltip = L10n.Get("features.layers.weightBar.tooltip") };
+                bar.style.height = 3;
+                bar.style.marginBottom = 2;
+                bar.style.backgroundColor = new Color(0f, 0f, 0f, 0.35f);
+                m_WeightFill = new VisualElement();
+                m_WeightFill.style.height = 3;
+                m_WeightFill.style.backgroundColor = new Color(0.35f, 0.65f, 1f, 1f);
+                bar.Add(m_WeightFill);
+                Root.Add(bar);
 
                 m_Name = new TextField(L10n.Get("features.layers.name")) { isDelayed = true, tooltip = FeatureUi.TooltipOf("features.layers.name") };
                 m_Name.RegisterValueChangedCallback(e => Run(LayerOperations.Rename(Doc, m_Id, e.newValue)));
@@ -249,10 +289,14 @@ namespace Dennokoworks.DenAni.Editor.Features.Layers.UI
             }
 
             /// <summary>表示を今のレイヤーに合わせる（操作中のウェイトは上書きしない）。</summary>
-            public void Update(AnimationLayer layer, int index, int count)
+            public void Update(AnimationLayer layer, int index, int count, LayerStatusKind status)
             {
                 var p = layer.Properties;
                 m_Title.text = $"#{index + 1}  {p.Name}  ({layer.Tracks.Count} {L10n.Get("features.layers.tracks")})";
+                m_Status.text = L10n.Get(LayerStatus.LabelKey(status)) + $"  w={p.Weight:0.##}";
+                m_Status.style.color = status == LayerStatusKind.Active ? new Color(0.55f, 0.85f, 0.55f) : new Color(0.9f, 0.7f, 0.35f);
+                m_WeightFill.style.width = Length.Percent(p.Weight * 100f);
+                Root.style.opacity = status == LayerStatusKind.Active ? 1f : 0.6f;
                 m_Name.SetValueWithoutNotify(p.Name);
                 m_Mode.SetValueWithoutNotify(p.Mode);
                 if (!m_Dragging) m_Weight.SetValueWithoutNotify(p.Weight);

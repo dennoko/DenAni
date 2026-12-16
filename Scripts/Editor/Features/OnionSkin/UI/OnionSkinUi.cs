@@ -212,6 +212,7 @@ namespace Dennokoworks.DenAni.Editor.Features.OnionSkin.UI
             root.Add(FeatureUi.Float("features.onionSkin.budget", s.TimeBudgetMilliseconds, v => { s.TimeBudgetMilliseconds = Mathf.Max(0.5f, v); Apply(); }));
             if (OnionSkinRenderer.Material == null)
                 root.Add(FeatureUi.Help(L10n.Get("features.onionSkin.noShader"), HelpBoxMessageType.Warning));
+            root.Add(Trail.UI.TrailPanelSection.Create(context)); // 軌跡（IM4）の設定は同じパネルにまとめる
             return root;
         }
     }
