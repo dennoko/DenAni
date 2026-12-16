@@ -56,6 +56,27 @@ namespace Dennokoworks.DenAni.Model.Serialization
         }
     }
 
+    /// <summary>
+    /// スキーマ 1 → 2。スキーマ 1 では KeyEase が評価にもコンパイルにも使われなかったので、保存されていた ease（"ek" が 0 以外）は
+    /// 見た目を変えないように None（"ek": 0）に戻す。
+    /// </summary>
+    public sealed class EaseActivationMigrator : IJournalMigrator
+    {
+        private static readonly System.Text.RegularExpressions.Regex s_Ease =
+            new System.Text.RegularExpressions.Regex("\"ek\"\\s*:\\s*-?\\d+");
+        private static readonly System.Text.RegularExpressions.Regex s_Schema =
+            new System.Text.RegularExpressions.Regex("\"schemaVersion\"\\s*:\\s*1(?!\\d)");
+
+        public int From => 1;
+        public int To => 2;
+
+        public string Migrate(string json)
+        {
+            json = s_Ease.Replace(json, "\"ek\":0");
+            return s_Schema.Replace(json, "\"schemaVersion\":2", 1);
+        }
+    }
+
     /// <summary>ジャーナルの読み込みの結果。</summary>
     public sealed class JournalReadResult
     {
@@ -88,8 +109,8 @@ namespace Dennokoworks.DenAni.Model.Serialization
         /// <summary>組み込みの移行を使う既定のインスタンス。</summary>
         public static JournalSerializer Default => s_Default ?? (s_Default = new JournalSerializer());
 
-        /// <summary>組み込みの移行（スキーマ 1 が最初の版なので、現在は無い）。</summary>
-        public static IEnumerable<IJournalMigrator> BuiltInMigrators() => Array.Empty<IJournalMigrator>();
+        /// <summary>組み込みの移行（1 → 2: 評価に使われていなかった ease を捨てる）。</summary>
+        public static IEnumerable<IJournalMigrator> BuiltInMigrators() => new IJournalMigrator[] { new EaseActivationMigrator() };
 
         /// <summary>JSON にする。</summary>
         public string ToJson(RecoveryJournalDto journal, bool prettyPrint = true)

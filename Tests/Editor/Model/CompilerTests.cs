@@ -409,13 +409,13 @@ namespace Dennokoworks.DenAni.Tests.Model
         }
 
         [Test]
-        public void Ease_ProducesWarning()
+        public void Ease_WithoutBakeStage_ProducesWarning()
         {
             var doc = new ClipDocument();
             var k0 = new Key(0f, 0f) { Ease = KeyEase.CubicBezier(0.25f, 0.1f, 0.25f, 1f) };
             var curve = new Curve(new[] { k0, new Key(1f, 1f) });
             doc.AddTrack(ChannelId.Muscle(0), curve);
-            var clip = CompileDoc(doc);
+            var clip = new DocumentCompiler(doc, new IBakeStage[] { new SourceStage(), new FinalizeStage() }).Compile(CompileMode.Save);
             Assert.IsTrue(clip.Curves[ChannelId.Muscle(0)].Diagnostics.Any(d => d.Code == FinalizeStage.EaseUnsupportedCode));
             Assert.IsTrue(clip.Diagnostics.Any(d => d.Code == FinalizeStage.EaseUnsupportedCode));
         }

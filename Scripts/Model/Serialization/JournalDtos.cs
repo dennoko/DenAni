@@ -11,7 +11,11 @@ namespace Dennokoworks.DenAni.Model.Serialization
     public sealed class RecoveryJournalDto
     {
         /// <summary>現在のスキーマのバージョン。</summary>
-        public const int CurrentSchemaVersion = 1;
+        /// <remarks>
+        /// 2: KeyEase が評価とコンパイルに使われる（EaseKind.Hold を追加）。スキーマ 1 の ease は評価に使われていなかったので、
+        /// 1 → 2 の移行で捨てる（<see cref="JournalSerializer.BuiltInMigrators"/>）。
+        /// </remarks>
+        public const int CurrentSchemaVersion = 2;
 
         public int schemaVersion = CurrentSchemaVersion;
         public string appVersion;

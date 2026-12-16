@@ -101,6 +101,9 @@ namespace Dennokoworks.DenAni.Model.Compilation
         public CompiledCurve ToStepped()
         {
             if (IsPassthrough || m_Keys.Length == 0) return this;
+            // すでに階段、またはキーが 1 つ（値が一定）なら同じインスタンスを返す。作業モードの切り替えで、
+            // 変わらないカーブを比べ直したり書き直したりしない（IM10。値は変わらない）
+            if (m_Keys.Length == 1 || IsAlreadyStepped()) return this;
             var keys = new Key[m_Keys.Length];
             for (int i = 0; i < keys.Length; i++)
             {
@@ -114,6 +117,18 @@ namespace Dennokoworks.DenAni.Model.Compilation
                 keys[i] = k;
             }
             return new CompiledCurve(Channel, keys, PreWrapMode, PostWrapMode, false, m_Diagnostics);
+        }
+
+        private bool IsAlreadyStepped()
+        {
+            for (int i = 0; i < m_Keys.Length; i++)
+            {
+                var k = m_Keys[i];
+                if (!float.IsPositiveInfinity(k.InTangent) || !float.IsPositiveInfinity(k.OutTangent) ||
+                    k.LeftTangentMode != TangentMode.Constant || k.RightTangentMode != TangentMode.Constant ||
+                    !k.Broken || k.WeightedMode != WeightedMode.None) return false;
+            }
+            return true;
         }
 
         /// <summary>Curve に変換する（編集やテスト用）。</summary>

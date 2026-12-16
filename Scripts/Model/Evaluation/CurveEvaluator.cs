@@ -13,7 +13,7 @@ namespace Dennokoworks.DenAni.Model.Evaluation
     /// <item>区間: 左キーの out 接線か右キーの in 接線が無限大なら左キーの値（Constant）</item>
     /// <item>左キーの out か右キーの in が重み付きなら 3 次ベジェ（時間方向を解く）。それ以外はエルミート</item>
     /// </list>
-    /// KeyEase は Phase 3 で実装する（現在は無視してエルミートで評価する）。
+    /// 区間の左キーに KeyEase があれば、正規化時刻 t を ease(t)（<see cref="EaseMath"/>）に置き換えてから同じ評価をする。
     /// </summary>
     public static class CurveEvaluator
     {
@@ -122,6 +122,7 @@ namespace Dennokoworks.DenAni.Model.Evaluation
             float t = (time - k0.Time) / dt;
             if (t < 0f) t = 0f;
             else if (t > 1f) t = 1f;
+            if (!k0.Ease.IsNone) t = EaseMath.Remap(k0.Ease, t);
 
             float m0 = k0.OutTangent * dt;
             float m1 = k1.InTangent * dt;

@@ -259,6 +259,125 @@ namespace Dennokoworks.DenAni.Model.Viewport
     }
 
     /// <summary>
+    /// カーブビューの表示の状態（IM1。トラックの選択とは別に保持する）。
+    /// 表示するトラック = 固定（<see cref="Pinned"/>）があればそれ、無ければ選んだトラックと選んだキーのトラック。
+    /// そこから非表示（<see cref="Hidden"/>）を除き、ソロがあればそのトラックだけにする（<see cref="ResolveVisible"/>）。
+    /// </summary>
+    [Serializable]
+    public sealed class CurveViewState
+    {
+        /// <summary>一度に重ねて描くトラックの上限（描画の負荷のため）。</summary>
+        public const int MaxVisibleTracks = 32;
+
+        [SerializeField] private List<TrackId> m_Pinned = new List<TrackId>();
+        [SerializeField] private List<TrackId> m_Hidden = new List<TrackId>();
+        [SerializeField] private TrackId m_Solo;
+        [SerializeField] private bool m_Normalize;
+
+        /// <summary>表示の状態が変わったとき。</summary>
+        public event Action Changed;
+
+        /// <summary>固定したトラック（空なら選択に従う）。</summary>
+        public IReadOnlyList<TrackId> Pinned => m_Pinned;
+        /// <summary>凡例で非表示にしたトラック。</summary>
+        public IReadOnlyList<TrackId> Hidden => m_Hidden;
+        /// <summary>ソロのトラック（無ければ無効な ID）。</summary>
+        public TrackId Solo => m_Solo;
+        /// <summary>トラックごとに値を正規化して重ねるか（Muscle は元から -1〜1 なのでそのまま）。</summary>
+        public bool Normalize => m_Normalize;
+
+        public bool IsHidden(TrackId id) => m_Hidden.Contains(id);
+
+        public void SetNormalize(bool value)
+        {
+            if (m_Normalize == value) return;
+            m_Normalize = value;
+            Changed?.Invoke();
+        }
+
+        /// <summary>表示中のトラックを固定する（空なら固定を解除して選択に従う）。</summary>
+        public void SetPinned(IEnumerable<TrackId> tracks)
+        {
+            m_Pinned.Clear();
+            if (tracks != null) foreach (var t in tracks) if (t.IsValid && !m_Pinned.Contains(t)) m_Pinned.Add(t);
+            Changed?.Invoke();
+        }
+
+        public void SetHidden(TrackId id, bool hidden)
+        {
+            if (!id.IsValid) return;
+            bool changed = hidden ? AddUnique(m_Hidden, id) : m_Hidden.Remove(id);
+            if (changed) Changed?.Invoke();
+        }
+
+        public void ToggleHidden(TrackId id) => SetHidden(id, !m_Hidden.Contains(id));
+
+        /// <summary>ソロを設定する（無効な ID で解除）。同じトラックを指定すると解除する。</summary>
+        public void ToggleSolo(TrackId id)
+        {
+            m_Solo = m_Solo == id ? default : id;
+            Changed?.Invoke();
+        }
+
+        public void ClearSolo()
+        {
+            if (!m_Solo.IsValid) return;
+            m_Solo = default;
+            Changed?.Invoke();
+        }
+
+        /// <summary>非表示とソロを戻す。</summary>
+        public void ResetVisibility()
+        {
+            if (m_Hidden.Count == 0 && !m_Solo.IsValid) return;
+            m_Hidden.Clear();
+            m_Solo = default;
+            Changed?.Invoke();
+        }
+
+        /// <summary>
+        /// 凡例に出す候補（非表示のものも含む。固定または選択のトラックのうちドキュメントにあるもの。ドキュメントの並び順、上限 <see cref="MaxVisibleTracks"/>）を result に入れる。
+        /// </summary>
+        public void ResolveCandidates(IReadOnlyClipDocument document, SelectionState selection, List<TrackId> result)
+        {
+            result.Clear();
+            if (document == null) return;
+            var wanted = new HashSet<TrackId>();
+            if (m_Pinned.Count > 0) foreach (var t in m_Pinned) wanted.Add(t);
+            else if (selection != null)
+            {
+                foreach (var t in selection.Tracks) wanted.Add(t);
+                foreach (var k in selection.Keys) wanted.Add(k.Track);
+            }
+            foreach (var track in document.Tracks)
+            {
+                if (!wanted.Contains(track.Id)) continue;
+                result.Add(track.Id);
+                if (result.Count >= MaxVisibleTracks) break;
+            }
+        }
+
+        /// <summary>表示するトラックを result に入れる（候補から非表示を除き、ソロがあればそのトラックだけ）。</summary>
+        public void ResolveVisible(IReadOnlyClipDocument document, SelectionState selection, List<TrackId> result)
+        {
+            ResolveCandidates(document, selection, result);
+            result.RemoveAll(t => m_Hidden.Contains(t));
+            if (m_Solo.IsValid && result.Contains(m_Solo))
+            {
+                result.Clear();
+                result.Add(m_Solo);
+            }
+        }
+
+        private static bool AddUnique(List<TrackId> list, TrackId id)
+        {
+            if (list.Contains(id)) return false;
+            list.Add(id);
+            return true;
+        }
+    }
+
+    /// <summary>
     /// ビューと操作の状態（コマンドの外で UI、ツール、オペレーションが変更する）。ドメインリロードをまたいで保持する。
     /// </summary>
     [Serializable]
@@ -268,6 +387,7 @@ namespace Dennokoworks.DenAni.Model.Viewport
         [SerializeField] private TimeState m_Time = new TimeState();
         [SerializeField] private ChannelOverrideBuffer m_Overrides = new ChannelOverrideBuffer();
         [SerializeField] private ViewFilter m_Filter = new ViewFilter();
+        [SerializeField] private CurveViewState m_CurveView = new CurveViewState();
         // 既定は仕上げ（従来の挙動）。新しいセッションでは SessionService がユーザー設定の既定値を入れる
         [SerializeField] private WorkMode m_WorkMode = WorkMode.Refine;
         // ブロッキングでキーの間を補間せず前のキーのまま表示するか（既定は補間する。新しいセッションでは SessionService がユーザー設定の値を入れる）
@@ -277,6 +397,8 @@ namespace Dennokoworks.DenAni.Model.Viewport
         public TimeState Time => m_Time ?? (m_Time = new TimeState());
         public ChannelOverrideBuffer Overrides => m_Overrides ?? (m_Overrides = new ChannelOverrideBuffer());
         public ViewFilter Filter => m_Filter ?? (m_Filter = new ViewFilter());
+        /// <summary>カーブビューの表示の状態（表示するトラックの集合、ソロ、正規化）。</summary>
+        public CurveViewState CurveView => m_CurveView ?? (m_CurveView = new CurveViewState());
 
         /// <summary>作業モードが変わったとき。</summary>
         public event Action WorkModeChanged;

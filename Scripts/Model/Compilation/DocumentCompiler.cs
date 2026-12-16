@@ -50,10 +50,10 @@ namespace Dennokoworks.DenAni.Model.Compilation
             m_Stages = OrderStages(stages);
         }
 
-        /// <summary>標準ステージ（SourceStage、FinalizeStage）に additionalStages を加えて作る。</summary>
+        /// <summary>標準ステージ（SourceStage、EaseBakeStage、FinalizeStage）に additionalStages を加えて作る。</summary>
         public static DocumentCompiler CreateDefault(IReadOnlyClipDocument document, IEnumerable<IBakeStage> additionalStages = null)
         {
-            var stages = new List<IBakeStage> { new SourceStage(), new FinalizeStage() };
+            var stages = new List<IBakeStage> { new SourceStage(), new EaseBakeStage(), new FinalizeStage() };
             if (additionalStages != null) stages.AddRange(additionalStages);
             return new DocumentCompiler(document, stages);
         }
