@@ -1,5 +1,6 @@
 # [SerializeReference] で保持されうる型の一覧（ArchitectureTests.SerializeReferenceTypes_MatchBaseline が比較する）。
 # 形式: アセンブリ名|型の完全名（序数順）。型を追加・改名・移動したら、改名・移動なら [MovedFrom] を付けたうえでこの一覧を更新する。
+Dennokoworks.DenAni.Editor.Features|Dennokoworks.DenAni.Editor.Features.CameraWork.CameraRigExtension
 Dennokoworks.DenAni.Editor.Features|Dennokoworks.DenAni.Editor.Features.Colliders.ContactSettingsExtension
 Dennokoworks.DenAni.Editor.Features|Dennokoworks.DenAni.Editor.Features.Fbik.FbikSettingsExtension
 Dennokoworks.DenAni.Editor.Features|Dennokoworks.DenAni.Editor.Features.FootIk.FootIkSettingsExtension
