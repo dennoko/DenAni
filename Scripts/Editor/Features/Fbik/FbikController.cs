@@ -161,6 +161,8 @@ namespace Dennokoworks.DenAni.Editor.Features.Fbik
         public IkEffector DragEffector => m_DragEffector;
         /// <summary>最後の解の結果。</summary>
         public IkBakeResult LastResult { get; private set; }
+        /// <summary>ピン止めした関節（null なら使わない）。</summary>
+        public PinState Pins { get; set; }
 
         /// <summary>設定を反映する（null なら既定）。シーンの Collider を使うなら提供者を作り直す。</summary>
         public void ApplySettings(FbikSettingsExtension settings, ContactSettingsExtension contacts, GameObject avatarRoot)
@@ -221,6 +223,7 @@ namespace Dennokoworks.DenAni.Editor.Features.Fbik
             m_Solver.IterationsOverride = m_Budget.Current;
             m_Baker.Bake(m_BasePose, m_Request, m_Solver, m_BaseWorkspace, m_Result);
             m_Budget.Report(m_Solver.LastSolveMilliseconds);
+            ApplyPins();
             overrides?.SetInteraction(m_Result.Values);
             LastResult = m_Result;
             m_HasLastTarget = true;
@@ -240,11 +243,13 @@ namespace Dennokoworks.DenAni.Editor.Features.Fbik
             BuildRequest(position, rotation);
             m_Solver.IterationsOverride = 0;
             m_Baker.Bake(m_BasePose, m_Request, m_Solver, m_BaseWorkspace, m_Result);
+            ApplyPins();
             m_Dragging = false;
             LastResult = m_Result;
             if (overrides != null)
             {
                 using var record = overrides.Record();
+                JointPinOperation.Follow(m_Converter, m_Rig, m_BasePose, m_Result.Values, Pins, new[] { (PinJoint)(int)m_DragEffector });
                 overrides.SetInteraction(m_Result.Values);
                 overrides.CommitInteractionToPending();
             }
@@ -259,6 +264,15 @@ namespace Dennokoworks.DenAni.Editor.Features.Fbik
             var r = EndDrag(position, rotation, session.Overrides);
             if (autoKey) CommitOverridesOperation.Run(session, new List<ChannelId>(r.Values.Channels));
             return r;
+        }
+
+        // 解の後で、ピンした関節（XPBD で守りきれないものと肘・膝）を目標へ戻す
+        private void ApplyPins()
+        {
+            if (Pins == null || Pins.Count == 0) return;
+            var pinned = JointPinOperation.Apply(m_Converter, m_Rig, m_BasePose, m_Result.Values, Pins, new[] { (PinJoint)(int)m_DragEffector });
+            m_Result.Values.Clear();
+            m_Result.Values.SetAll(pinned);
         }
 
         /// <summary>ドラッグを取り消す（Interaction を捨てる）。</summary>
@@ -333,6 +347,15 @@ namespace Dennokoworks.DenAni.Editor.Features.Fbik
             {
                 PinIfOther(IkEffector.LeftHand);
                 PinIfOther(IkEffector.RightHand);
+            }
+            if (Pins != null)
+            {
+                foreach (var pin in Pins.All)
+                {
+                    var pinned = (IkEffector)(int)pin.Joint;
+                    if (pinned == m_DragEffector || !JointPinOperation.PinsRotation(pin.Joint) || IkRequest.BoneIndexOf(m_Rig, pinned) < 0) continue;
+                    m_Request.Set(pinned, EffectorGoal.AtPose(pin.Position, pin.Rotation));
+                }
             }
             // 回転の目標は XpbdBodySolver が受ける（手足・Hips・Chest・Head）。手足はねじれを前腕・下腿へ分配する（IM7）
             var goal = rotation.HasValue ? EffectorGoal.AtPose(position, rotation.Value, 1f) : EffectorGoal.AtPosition(position);

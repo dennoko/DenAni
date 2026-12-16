@@ -227,6 +227,7 @@ namespace Dennokoworks.DenAni.Editor.Features.Fbik.UI
             if (controller.IsDragging) return;
             m_RotTouched = false;
             m_DragPosition = startPosition;
+            controller.Pins = session.Viewport.Pins;
             controller.BeginDrag(FbikController.SampleSessionPose(session), FbikToolState.Selected);
             var overrides = session.Overrides;
             SceneDragState.Begin(this, () =>
