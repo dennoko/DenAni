@@ -387,6 +387,7 @@ namespace Dennokoworks.DenAni.Model.Viewport
         [SerializeField] private TimeState m_Time = new TimeState();
         [SerializeField] private ChannelOverrideBuffer m_Overrides = new ChannelOverrideBuffer();
         [SerializeField] private ViewFilter m_Filter = new ViewFilter();
+        [SerializeField] private PinState m_Pins = new PinState();
         [SerializeField] private CurveViewState m_CurveView = new CurveViewState();
         // 既定は仕上げ（従来の挙動）。新しいセッションでは SessionService がユーザー設定の既定値を入れる
         [SerializeField] private WorkMode m_WorkMode = WorkMode.Refine;
@@ -397,6 +398,8 @@ namespace Dennokoworks.DenAni.Model.Viewport
         public TimeState Time => m_Time ?? (m_Time = new TimeState());
         public ChannelOverrideBuffer Overrides => m_Overrides ?? (m_Overrides = new ChannelOverrideBuffer());
         public ViewFilter Filter => m_Filter ?? (m_Filter = new ViewFilter());
+        /// <summary>ピン止めした関節。</summary>
+        public PinState Pins => m_Pins ?? (m_Pins = new PinState());
         /// <summary>カーブビューの表示の状態（表示するトラックの集合、ソロ、正規化）。</summary>
         public CurveViewState CurveView => m_CurveView ?? (m_CurveView = new CurveViewState());
 

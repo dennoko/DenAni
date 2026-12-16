@@ -35,9 +35,13 @@ namespace Dennokoworks.DenAni.Model.Commands
         [SerializeField] private ChannelValues m_Before = new ChannelValues();
         [SerializeField] private ChannelValues m_After = new ChannelValues();
         [SerializeField] private int m_Frame;
+        // 操作で動いたピン（同じ添字が同じ関節）。ピンの増減は対象にしない
+        [SerializeField] private List<JointPin> m_PinsBefore = new List<JointPin>();
+        [SerializeField] private List<JointPin> m_PinsAfter = new List<JointPin>();
 
         /// <summary>before から after への変化（frame は仮ポーズを作っていたフレーム）。変化が無ければ null。</summary>
-        public static PendingDelta Between(IReadOnlyChannelValues before, IReadOnlyChannelValues after, int frame)
+        public static PendingDelta Between(IReadOnlyChannelValues before, IReadOnlyChannelValues after, int frame,
+            IReadOnlyList<JointPin> pinsBefore = null, PinState pins = null)
         {
             if (before == null) throw new ArgumentNullException(nameof(before));
             if (after == null) throw new ArgumentNullException(nameof(after));
@@ -49,10 +53,20 @@ namespace Dennokoworks.DenAni.Model.Commands
             }
             foreach (var kv in after)
                 if (!before.Contains(kv.Key)) delta.Add(kv.Key, before, after);
+            if (pinsBefore != null && pins != null)
+            {
+                foreach (var old in pinsBefore)
+                {
+                    if (!pins.TryGet(old.Joint, out var now) || now.SameTarget(old)) continue;
+                    delta.m_PinsBefore.Add(old);
+                    delta.m_PinsAfter.Add(now);
+                }
+            }
             return delta.IsEmpty ? null : delta;
         }
 
-        public bool IsEmpty => m_Channels == null || m_Channels.Count == 0;
+        public bool IsEmpty => (m_Channels == null || m_Channels.Count == 0) && PinCount == 0;
+        private int PinCount => m_PinsBefore?.Count ?? 0;
         /// <summary>仮ポーズを作っていたフレーム。</summary>
         public int Frame => m_Frame;
         public int Count => m_Channels?.Count ?? 0;
@@ -79,6 +93,16 @@ namespace Dennokoworks.DenAni.Model.Commands
                 if (next.m_After.TryGetValue(channel, out float a)) m_After.Set(channel, a);
                 else m_After.Remove(channel);
             }
+            for (int i = 0; i < next.PinCount; i++)
+            {
+                int known2 = m_PinsBefore.FindIndex(p => p.Joint == next.m_PinsBefore[i].Joint);
+                if (known2 >= 0) m_PinsAfter[known2] = next.m_PinsAfter[i];
+                else
+                {
+                    m_PinsBefore.Add(next.m_PinsBefore[i]);
+                    m_PinsAfter.Add(next.m_PinsAfter[i]);
+                }
+            }
         }
 
         /// <summary>仮ポーズを操作の後（revert なら前）の状態にする。値を戻すときは、仮ポーズを作っていたフレームに移る。</summary>
@@ -99,10 +123,13 @@ namespace Dennokoworks.DenAni.Model.Commands
                 viewport.Overrides.RemovePending(remove);
                 viewport.Overrides.SetPending(set);
             }
+            var pinTargets = revert ? m_PinsBefore : m_PinsAfter;
+            for (int i = 0; i < PinCount; i++)
+                if (viewport.Pins.IsPinned(pinTargets[i].Joint)) viewport.Pins.Set(pinTargets[i]);
             return true;
         }
 
-        public long EstimatedBytes => Count * 48L;
+        public long EstimatedBytes => Count * 48L + PinCount * 80L;
     }
 
     /// <summary>キー登録を伴わない仮ポーズの編集（オートキー OFF の操作など）を 1 つの Undo 単位にする。</summary>

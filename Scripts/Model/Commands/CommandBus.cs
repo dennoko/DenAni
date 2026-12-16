@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Dennokoworks.DenAni.Model.Channels;
 using Dennokoworks.DenAni.Model.Document;
 using Dennokoworks.DenAni.Model.Viewport;
@@ -156,6 +157,7 @@ namespace Dennokoworks.DenAni.Model.Commands
             private readonly int m_Frame;
             private readonly int m_Pushes;
             private readonly ChannelValues m_Before;
+            private readonly List<JointPin> m_PinsBefore;
 
             public Recording(CommandBus bus, string labelKey, int frame)
             {
@@ -164,6 +166,7 @@ namespace Dennokoworks.DenAni.Model.Commands
                 m_Frame = frame;
                 m_Pushes = bus.m_Pushes;
                 m_Before = new ChannelValues(bus.Viewport.Overrides.Pending);
+                m_PinsBefore = new List<JointPin>(bus.Viewport.Pins.All);
             }
 
             public void Dispose()
@@ -172,7 +175,7 @@ namespace Dennokoworks.DenAni.Model.Commands
                 if (bus == null) return;
                 m_Bus = null;
                 bus.m_Recording = false;
-                var delta = PendingDelta.Between(m_Before, bus.Viewport.Overrides.Pending, m_Frame);
+                var delta = PendingDelta.Between(m_Before, bus.Viewport.Overrides.Pending, m_Frame, m_PinsBefore, bus.Viewport.Pins);
                 if (delta == null) return;
                 if (bus.m_Pushes != m_Pushes && bus.History.PeekUndo() is DocumentCommandBase command) command.AttachPending(delta);
                 else bus.History.Push(new EditPendingCommand(delta, m_LabelKey), false);
