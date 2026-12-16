@@ -183,6 +183,13 @@ namespace Dennokoworks.DenAni.Tests.Humanoid
         [TestCase("hair_right_01", "hair_left_01", BodySide.Right)]
         [TestCase("SKIRT_LEFT", "SKIRT_RIGHT", BodySide.Left)]
         [TestCase("左袖", "右袖", BodySide.Left)]
+        [TestCase("Sleeve_L_01", "Sleeve_R_01", BodySide.Left)]
+        [TestCase("Skirt.r.tip", "Skirt.l.tip", BodySide.Right)]
+        [TestCase("Ear_L01", "Ear_R01", BodySide.Left)]
+        [TestCase("Ribbon(R)", "Ribbon(L)", BodySide.Right)]
+        [TestCase("HandL", "HandR", BodySide.Left)]
+        [TestCase("LEar", "REar", BodySide.Left)]
+        [TestCase("Sode_Hidari", "Sode_Migi", BodySide.Left)]
         public void NameResolver_Mirrors(string name, string expected, BodySide side)
         {
             var r = new MirrorNameResolver();

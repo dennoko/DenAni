@@ -44,7 +44,9 @@ namespace Dennokoworks.DenAni.Humanoid.Mirror
 
         /// <summary>
         /// 既定の規則: 末尾の <c>_L</c> / <c>.L</c> / <c>-L</c> / <c> L</c>（後ろに <c>.001</c> などの番号が付いてもよい）、
-        /// 先頭の <c>L_</c> など、小文字の l / r、<c>Left</c> / <c>Right</c>（大文字・小文字の 3 通り）、<c>左</c> / <c>右</c>。
+        /// 先頭の <c>L_</c> など、小文字の l / r、<c>Left</c> / <c>Right</c>（大文字・小文字の 3 通り）、<c>左</c> / <c>右</c>、
+        /// 途中の <c>_L_</c>、番号が直に続く <c>_L01</c>、かっこの <c>(L)</c> / <c>[L]</c>、<c>HandL</c>、<c>LHand</c>、<c>Hidari</c> / <c>Migi</c>。
+        /// 相手の名前のボーンが無ければ反転しない（自分自身になる）ので、一致しすぎても別のボーンには写らない。
         /// </summary>
         public static readonly IReadOnlyList<MirrorNameRule> DefaultRules = new[]
         {
@@ -56,6 +58,14 @@ namespace Dennokoworks.DenAni.Humanoid.Mirror
             new MirrorNameRule("(?<side>left|right)", "left", "right"),
             new MirrorNameRule("(?<side>LEFT|RIGHT)", "LEFT", "RIGHT"),
             new MirrorNameRule("(?<side>左|右)", "左", "右"),
+            // ここから下は、上のどれにも当てはまらない名前向け
+            new MirrorNameRule("(?<side>Hidari|Migi)", "Hidari", "Migi"),
+            new MirrorNameRule("(?<side>hidari|migi)", "hidari", "migi"),
+            new MirrorNameRule("(?<=" + Sep + ")(?<side>[LR])(?=" + Sep + @"|\d)", "L", "R"),
+            new MirrorNameRule("(?<=" + Sep + ")(?<side>[lr])(?=" + Sep + @"|\d)", "l", "r"),
+            new MirrorNameRule(@"(?<=[\(\[（])(?<side>[LR])(?=[\)\]）])", "L", "R"),
+            new MirrorNameRule(@"(?<=[a-z])(?<side>[LR])(?=$|[._\-\s]?\d+$)", "L", "R"),
+            new MirrorNameRule("^(?<side>[LR])(?=[A-Z][a-z])", "L", "R"),
         };
 
         private readonly List<(Regex regex, MirrorNameRule rule)> m_Rules = new List<(Regex, MirrorNameRule)>();
