@@ -1,100 +1,18 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Text;
 using Dennokoworks.DenAni.Editor.Core.ClipIO;
 using Dennokoworks.DenAni.Editor.Core.Session;
-using Dennokoworks.DenAni.Editor.Core.Settings;
 using Dennokoworks.DenAni.Humanoid.Mirror;
 using Dennokoworks.DenAni.Model.Channels;
-using UnityEditor;
 using UnityEngine;
 
 namespace Dennokoworks.DenAni.Editor.Core.Operations
 {
-    /// <summary>.denpose の 1 つのチャンネルの値。</summary>
-    [Serializable]
-    public sealed class DenPoseEntry
-    {
-        /// <summary>チャンネルの安定した文字列（<see cref="ChannelId.ToStableString"/>）。</summary>
-        public string c;
-        /// <summary>値。</summary>
-        public float v;
-    }
-
     /// <summary>
-    /// ポーズライブラリのファイル（.denpose。JSON）の中身（IM5）。Humanoid は Muscle と RootT / RootQ、Generic は Transform のパス付きの値、
-    /// BlendShape は名前付きの値を持つ。サムネイルは小さな PNG を Base64 で持つ（無くてもよい）。
-    /// </summary>
-    [Serializable]
-    public sealed class DenPoseFile
-    {
-        public const int CurrentVersion = 1;
-        public const string Extension = ".denpose";
-
-        public int version = CurrentVersion;
-        public string name = string.Empty;
-        public List<string> tags = new List<string>();
-        public bool favorite;
-        /// <summary>保存したアバターが Humanoid だったか。</summary>
-        public bool humanoid;
-        /// <summary>保存した部位（<see cref="PoseParts"/>）。</summary>
-        public int parts = (int)PoseParts.All;
-        /// <summary>保存した日時（ISO 8601）。</summary>
-        public string created = string.Empty;
-        /// <summary>保存したアバターの名前（参考）。</summary>
-        public string sourceAvatar = string.Empty;
-        public List<DenPoseEntry> entries = new List<DenPoseEntry>();
-        /// <summary>サムネイルの PNG（Base64。空ならサムネイル無し）。</summary>
-        public string thumbnailPng = string.Empty;
-
-        public PoseParts Parts => (PoseParts)parts;
-
-        public bool HasThumbnail => !string.IsNullOrEmpty(thumbnailPng);
-    }
-
-    /// <summary>ライブラリの 1 件（ファイルのパスと中身）。</summary>
-    public sealed class PoseLibraryEntry
-    {
-        public PoseLibraryEntry(string assetPath, DenPoseFile file)
-        {
-            AssetPath = assetPath;
-            File = file;
-        }
-
-        /// <summary>プロジェクトからのパス（"Assets/…/x.denpose"）。</summary>
-        public string AssetPath { get; }
-        public DenPoseFile File { get; }
-        public string DisplayName => string.IsNullOrEmpty(File.name) ? Path.GetFileNameWithoutExtension(AssetPath) : File.name;
-    }
-
-    /// <summary>ポーズを適用するときの指定。</summary>
-    public sealed class PoseApplyOptions
-    {
-        /// <summary>適用する部位。</summary>
-        public PoseParts Parts = PoseParts.All;
-        /// <summary>左右反転して適用するか。</summary>
-        public bool Mirror;
-    }
-
-    /// <summary>適用の準備の結果: アバターに合わせたチャンネル値と、飛ばしたものの一覧。</summary>
-    public sealed class PoseApplyPlan
-    {
-        /// <summary>適用するチャンネル値（ブレンド前の「ポーズ」そのもの。PoseBlend などにそのまま渡せる）。</summary>
-        public ChannelValues Values { get; } = new ChannelValues();
-        /// <summary>このアバターに無くて飛ばした対象（パスや BlendShape の名前。重複なし）。</summary>
-        public List<string> Missing { get; } = new List<string>();
-        /// <summary>飛ばしたチャンネルの数。</summary>
-        public int MissingChannelCount { get; internal set; }
-        /// <summary>Humanoid のポーズを Humanoid でないアバターに適用しようとして飛ばしたチャンネルの数。</summary>
-        public int SkippedHumanoidCount { get; internal set; }
-        /// <summary>Generic のボーンを反転できなかったか（反転を求めたがミラーの文脈が作れなかった）。</summary>
-        public bool GenericMirrorSkipped { get; internal set; }
-    }
-
-    /// <summary>
-    /// ポーズライブラリの操作（IM5。UnityEditor に依存する Core の部分）: .denpose の保存・読み込み・一覧、チャンネル値からの作成、
+    /// ポーズライブラリの操作（IM5。UnityEditor に依存する Core の部分）: チャンネル値からの作成、
     /// .anim からの取り込み、他のアバターへの対応づけ（名前の対応と警告）、左右反転、部位の限定。
+    /// ファイルの読み書きは <see cref="PoseFileIO"/>、サムネイルは <see cref="PoseThumbnails"/>、パスは <see cref="PosePathUtil"/>。
     /// 強さのブレンドと仮ポーズ / キーへの書き込みは Features の PoseLibraryApply が <c>PoseBlend</c> を使って行う
     /// （Features は Core より上のため、Core からは PoseBlend を呼ばない）。
     /// </summary>
@@ -184,172 +102,6 @@ namespace Dennokoworks.DenAni.Editor.Core.Operations
                 if (t.Channel.IsHumanoid) humanoid = true;
             }
             return Create(values, string.IsNullOrEmpty(name) ? clip.name : name, parts, null, humanoid, null);
-        }
-
-        // ---------------- JSON と保存 ----------------
-
-        /// <summary>JSON にする（見やすい整形）。</summary>
-        public static string ToJson(DenPoseFile file)
-        {
-            if (file == null) throw new ArgumentNullException(nameof(file));
-            return JsonUtility.ToJson(file, true);
-        }
-
-        /// <summary>JSON から読む。壊れていたり新しすぎるバージョンなら false。</summary>
-        public static bool TryFromJson(string json, out DenPoseFile file, out string error)
-        {
-            file = null;
-            error = null;
-            if (string.IsNullOrWhiteSpace(json)) { error = "empty"; return false; }
-            try
-            {
-                file = JsonUtility.FromJson<DenPoseFile>(json);
-            }
-            catch (Exception e)
-            {
-                error = e.Message;
-                return false;
-            }
-            if (file == null || file.entries == null) { error = "invalid"; file = null; return false; }
-            if (file.version > DenPoseFile.CurrentVersion) { error = "version " + file.version; file = null; return false; }
-            file.tags = file.tags ?? new List<string>();
-            file.name = file.name ?? string.Empty;
-            file.thumbnailPng = file.thumbnailPng ?? string.Empty;
-            return true;
-        }
-
-        /// <summary>ファイルから読む（Assets からのパスでも絶対パスでもよい）。</summary>
-        public static OperationResult Load(string path, out DenPoseFile file)
-        {
-            file = null;
-            try
-            {
-                string text = File.ReadAllText(ToAbsolute(path), Encoding.UTF8);
-                if (!TryFromJson(text, out file, out string error)) return OperationResult.Error(LoadFailedKey, error);
-                return OperationResult.NoChange();
-            }
-            catch (Exception e)
-            {
-                return OperationResult.Error(LoadFailedKey, e.Message);
-            }
-        }
-
-        /// <summary>assetPath（Assets からのパス）に保存し、アセットとして取り込む。</summary>
-        public static OperationResult Save(DenPoseFile file, string assetPath)
-        {
-            if (file == null) throw new ArgumentNullException(nameof(file));
-            try
-            {
-                string abs = ToAbsolute(assetPath);
-                Directory.CreateDirectory(Path.GetDirectoryName(abs));
-                File.WriteAllText(abs, ToJson(file), new UTF8Encoding(false));
-                if (assetPath.StartsWith("Assets", StringComparison.Ordinal)) AssetDatabase.ImportAsset(assetPath, ImportAssetOptions.ForceUpdate);
-                return OperationResult.NoChange();
-            }
-            catch (Exception e)
-            {
-                return OperationResult.Error(SaveFailedKey, e.Message);
-            }
-        }
-
-        /// <summary>新しいポーズを設定の保存先と名前の形式に従って保存する。保存したパスを assetPath に返す。</summary>
-        public static OperationResult SaveNew(DenPoseFile file, out string assetPath)
-        {
-            if (file == null) throw new ArgumentNullException(nameof(file));
-            var settings = DenAniProjectSettings.instance;
-            assetPath = BuildNewPath(DenAniProjectSettings.NormalizePoseFolder(settings.PoseLibraryFolder), settings.PoseNamePattern, file.name, DateTime.Now,
-                p => File.Exists(ToAbsolute(p)));
-            return Save(file, assetPath);
-        }
-
-        /// <summary>
-        /// 保存先のパスを作る。pattern の {name}（ファイル名に使えない文字は '_' に）と {date}（yyyyMMdd_HHmmss）を置き換え、
-        /// exists が true を返すときは "_2"、"_3" … を足す。
-        /// </summary>
-        public static string BuildNewPath(string folder, string pattern, string name, DateTime now, Func<string, bool> exists)
-        {
-            if (string.IsNullOrWhiteSpace(pattern)) pattern = DenAniProjectSettings.DefaultPoseNamePattern;
-            string safeName = SanitizeFileName(string.IsNullOrWhiteSpace(name) ? "Pose" : name);
-            string stem = SanitizeFileName(pattern.Replace("{name}", safeName).Replace("{date}", now.ToString("yyyyMMdd_HHmmss")));
-            if (string.IsNullOrEmpty(stem)) stem = "Pose";
-            string path = folder.TrimEnd('/') + "/" + stem + DenPoseFile.Extension;
-            for (int i = 2; exists != null && exists(path) && i < 10000; i++)
-                path = folder.TrimEnd('/') + "/" + stem + "_" + i + DenPoseFile.Extension;
-            return path;
-        }
-
-        /// <summary>ファイル名に使えない文字を '_' に直す。</summary>
-        public static string SanitizeFileName(string name)
-        {
-            if (string.IsNullOrEmpty(name)) return string.Empty;
-            var sb = new StringBuilder(name.Length);
-            var invalid = Path.GetInvalidFileNameChars();
-            foreach (char c in name.Trim())
-                sb.Append(Array.IndexOf(invalid, c) >= 0 || c == '/' || c == '\\' ? '_' : c);
-            return sb.ToString();
-        }
-
-        /// <summary>フォルダの中（サブフォルダを含む）の .denpose をすべて読む。読めないファイルは飛ばす。名前順。</summary>
-        public static List<PoseLibraryEntry> Scan(string folder)
-        {
-            var result = new List<PoseLibraryEntry>();
-            if (string.IsNullOrEmpty(folder)) return result;
-            string abs = ToAbsolute(folder);
-            if (!Directory.Exists(abs)) return result;
-            foreach (var file in Directory.GetFiles(abs, "*" + DenPoseFile.Extension, SearchOption.AllDirectories))
-            {
-                try
-                {
-                    if (!TryFromJson(File.ReadAllText(file, Encoding.UTF8), out var pose, out _)) continue;
-                    result.Add(new PoseLibraryEntry(ToAssetPath(file), pose));
-                }
-                catch (Exception) { /* 読めないものは一覧に出さない */ }
-            }
-            result.Sort((a, b) => string.Compare(a.DisplayName, b.DisplayName, StringComparison.OrdinalIgnoreCase));
-            return result;
-        }
-
-        /// <summary>ポーズの名前・タグ・お気に入りの変更を同じファイルに書く（サムネイルと値は保つ）。</summary>
-        public static OperationResult UpdateMetadata(string assetPath, Action<DenPoseFile> edit)
-        {
-            var r = Load(assetPath, out var file);
-            if (!r.Success) return r;
-            edit?.Invoke(file);
-            return Save(file, assetPath);
-        }
-
-        /// <summary>ファイルを削除する（アセットとして）。成功したら true。</summary>
-        public static bool Delete(string assetPath)
-        {
-            if (string.IsNullOrEmpty(assetPath)) return false;
-            if (assetPath.StartsWith("Assets", StringComparison.Ordinal)) return AssetDatabase.DeleteAsset(assetPath);
-            try { File.Delete(assetPath); return true; }
-            catch (Exception) { return false; }
-        }
-
-        // ---------------- サムネイル ----------------
-
-        /// <summary>サムネイルを設定する（PNG にして Base64 で持つ）。texture が null なら外す。</summary>
-        public static void SetThumbnail(DenPoseFile file, Texture2D texture)
-        {
-            if (file == null) throw new ArgumentNullException(nameof(file));
-            if (texture == null) { file.thumbnailPng = string.Empty; return; }
-            try { file.thumbnailPng = Convert.ToBase64String(texture.EncodeToPNG()); }
-            catch (Exception) { file.thumbnailPng = string.Empty; }
-        }
-
-        /// <summary>サムネイルのテクスチャを作る（呼び出し側が破棄する）。無い、または壊れていれば null。</summary>
-        public static Texture2D CreateThumbnailTexture(DenPoseFile file)
-        {
-            if (file == null || !file.HasThumbnail) return null;
-            try
-            {
-                var tex = new Texture2D(2, 2, TextureFormat.RGBA32, false) { hideFlags = HideFlags.HideAndDontSave };
-                if (tex.LoadImage(Convert.FromBase64String(file.thumbnailPng))) return tex;
-                UnityEngine.Object.DestroyImmediate(tex);
-            }
-            catch (Exception) { /* 壊れたサムネイルは無いものとする */ }
-            return null;
         }
 
         // ---------------- 適用の準備 ----------------
@@ -481,21 +233,6 @@ namespace Dennokoworks.DenAni.Editor.Core.Operations
             }
             if (items.Count > max) sb.Append(", ...");
             return sb.ToString();
-        }
-
-        // ---------------- パス ----------------
-
-        private static string ToAbsolute(string path)
-        {
-            if (Path.IsPathRooted(path)) return path;
-            return Path.GetFullPath(Path.Combine(DenAniProjectSettings.ProjectRoot, path));
-        }
-
-        private static string ToAssetPath(string absolute)
-        {
-            string root = DenAniProjectSettings.ProjectRoot.Replace('\\', '/').TrimEnd('/') + "/";
-            string p = absolute.Replace('\\', '/');
-            return p.StartsWith(root, StringComparison.OrdinalIgnoreCase) ? p.Substring(root.Length) : p;
         }
     }
 }

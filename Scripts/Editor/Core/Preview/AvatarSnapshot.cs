@@ -13,7 +13,7 @@ namespace Dennokoworks.DenAni.Editor.Core.Preview
         public int Height = 128;
         /// <summary>背景を透過にするか（false なら <see cref="Background"/> で塗る）。</summary>
         public bool Transparent = true;
-        public Color Background = new Color(0.2f, 0.2f, 0.2f, 1f);
+        public Color Background = PreviewBackground.DefaultColor;
         /// <summary>アバターの正面からの水平の回転（度）。0 = 正面、90 = アバターの右側から。</summary>
         public float YawDegrees;
         /// <summary>見切れないための余白（1 = ぴったり、1.1 = 10% の余白）。</summary>
@@ -62,7 +62,7 @@ namespace Dennokoworks.DenAni.Editor.Core.Preview
                 cam.enabled = false;
                 cam.cullingMask = 1 << layer;
                 cam.clearFlags = CameraClearFlags.SolidColor;
-                cam.backgroundColor = options.Transparent ? new Color(0f, 0f, 0f, 0f) : options.Background;
+                cam.backgroundColor = PreviewBackground.For(options.Transparent, options.Background);
                 cam.allowHDR = false;
                 cam.allowMSAA = false;
                 cam.fieldOfView = Mathf.Clamp(options.FieldOfView, 5f, 90f);

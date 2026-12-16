@@ -93,7 +93,7 @@ namespace Dennokoworks.DenAni.Editor.Core.Localization
             ["settings.project.HistoryMaxCount"] = ("履歴の上限", "Max History"),
             ["settings.project.HistoryMaxCount.tooltip"] = ("Undo で戻せる操作の数です", "Number of edits that can be undone."),
             ["settings.project.MirrorNamePatterns"] = ("左右の名前のパターン", "Mirror Name Patterns"),
-            ["settings.project.MirrorNamePatterns.tooltip"] = ("Generic のボーンの左右反転で、左右の名前を対応させる正規表現の組です（例: _L$ と _R$）", "Pairs of regular expressions that match left and right Generic bone names for mirroring (e.g. _L$ and _R$)."),
+            ["settings.project.MirrorNamePatterns.tooltip"] = ("Generic のボーンの左右反転で、左右の名前を対応させる組です（例: _L$ と _R$）。文字列のほかに、先頭の ^ と末尾の $ が使えます。よくある名前は、ここに無くても対応付けます", "Pairs that match left and right Generic bone names for mirroring (e.g. _L$ and _R$). Plain text plus a leading ^ or trailing $ is supported. Common naming styles are matched even if not listed here."),
             ["settings.project.ActionSuffix"] = ("Action 用の接尾辞", "Action Suffix"),
             ["settings.project.ActionSuffix.tooltip"] = ("Action レイヤー用に書き出すファイル名の末尾です", "Suffix of files exported for the Action layer."),
             ["settings.project.FxSuffix"] = ("FX 用の接尾辞", "FX Suffix"),

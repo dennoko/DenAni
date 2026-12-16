@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Dennokoworks.DenAni.Editor.Core.Session;
+using Dennokoworks.DenAni.Editor.Core.Settings;
 using Dennokoworks.DenAni.Humanoid.Mirror;
 using Dennokoworks.DenAni.Humanoid.Workspace;
 using Dennokoworks.DenAni.Model.Channels;
@@ -89,11 +90,11 @@ namespace Dennokoworks.DenAni.Editor.Core.Operations
             return new GenericMirrorContext(new GenericMirror(topology, resolver), new ArrayPoseWorkspace(topology));
         }
 
-        /// <summary>セッションのアバターから作る（アバターが無ければ null）。</summary>
+        /// <summary>セッションのアバターから作る（アバターが無ければ null）。resolver を省略するとプロジェクトの設定の名前の規則を使う。</summary>
         public static GenericMirrorContext Create(AvatarContext avatar, MirrorNameResolver resolver = null)
         {
             if (avatar == null || !avatar.IsAlive) return null;
-            return Create(GenericRigBuilder.BuildTopology(avatar.Root, avatar.InitialValues), resolver);
+            return Create(GenericRigBuilder.BuildTopology(avatar.Root, avatar.InitialValues), resolver ?? MirrorNameSettings.CreateResolver());
         }
     }
 }

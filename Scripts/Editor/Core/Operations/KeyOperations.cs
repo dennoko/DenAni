@@ -40,6 +40,23 @@ namespace Dennokoworks.DenAni.Editor.Core.Operations
     }
 
     /// <summary>
+    /// キーのクリップボード。持ち主（ウィンドウ）が 1 つ作り、パネルの文脈に渡して共有する。
+    /// セッションをまたいで保持するので、別のクリップへ貼り付けられる。
+    /// </summary>
+    public sealed class KeyClipboard
+    {
+        /// <summary>コピーされているキー（無ければ null）。</summary>
+        public KeyClipboardData Data { get; private set; }
+
+        /// <summary>キーをコピーする。コピーした数を返す（0 なら中身は空になる）。</summary>
+        public int Copy(IReadOnlyClipDocument document, IEnumerable<KeyRef> keys)
+        {
+            Data = KeyOperations.Copy(document, keys);
+            return Data?.Count ?? 0;
+        }
+    }
+
+    /// <summary>
     /// キー操作（P1-TL-04〜13、16）: 移動、拡大縮小、削除、複製、コピー＆ペースト、接線モード、Broken、フレームへスナップ、値の直接入力。
     /// どれもドキュメントを読んで差分を計算し、SetKeysCommand（必要なら AddTrackCommand との CompositeCommand）を返す。
     /// <list type="bullet">
@@ -69,16 +86,6 @@ namespace Dennokoworks.DenAni.Editor.Core.Operations
         public const string LockedCode = CommitOverridesOperation.LockedCode;
         public const string PassthroughCode = CommitOverridesOperation.PassthroughCode;
         public const string NegativeTimeCode = "op.negativeTime";
-
-        private static readonly KeyClipboardDataHolder s_Clipboard = new KeyClipboardDataHolder();
-
-        private sealed class KeyClipboardDataHolder
-        {
-            public KeyClipboardData Data;
-        }
-
-        /// <summary>キーのクリップボード（無ければ null）。</summary>
-        public static KeyClipboardData Clipboard => s_Clipboard.Data;
 
         // ---- 移動・拡大縮小・複製 ----
 
@@ -215,8 +222,11 @@ namespace Dennokoworks.DenAni.Editor.Core.Operations
 
         // ---- コピー＆ペースト ----
 
-        /// <summary>キーをクリップボードにコピーする（先頭のキーの時刻を 0 にする）。コピーした数を返す。</summary>
-        public static int Copy(IReadOnlyClipDocument document, IEnumerable<KeyRef> keys)
+        /// <summary>
+        /// キーを貼り付け用のデータにする（先頭のキーの時刻を 0 にする）。キーが無ければ null。
+        /// 保持するのは呼び出し側（<see cref="KeyClipboard"/>）。
+        /// </summary>
+        public static KeyClipboardData Copy(IReadOnlyClipDocument document, IEnumerable<KeyRef> keys)
         {
             if (document == null) throw new ArgumentNullException(nameof(document));
             var dummy = new OperationResult();
@@ -234,21 +244,15 @@ namespace Dennokoworks.DenAni.Editor.Core.Operations
                 data[kv.Key.Channel] = list;
                 n += list.Count;
             }
-            s_Clipboard.Data = n > 0 ? new KeyClipboardData(document.FrameRate, data) : null;
-            return n;
+            return n > 0 ? new KeyClipboardData(document.FrameRate, data) : null;
         }
-
-        /// <summary>クリップボードを空にする。</summary>
-        public static void ClearClipboard() => s_Clipboard.Data = null;
 
         /// <summary>
         /// クリップボードのキーを frame に貼り付ける（チャンネルで対応付け。トラックが無ければ追加する）。
-        /// clipboard を省略すると <see cref="Clipboard"/> を使う。
         /// </summary>
-        public static OperationResult Paste(IReadOnlyClipDocument document, int frame, KeyClipboardData clipboard = null)
+        public static OperationResult Paste(IReadOnlyClipDocument document, int frame, KeyClipboardData clipboard)
         {
             if (document == null) throw new ArgumentNullException(nameof(document));
-            clipboard = clipboard ?? Clipboard;
             if (clipboard == null || clipboard.Count == 0) return OperationResult.Fail("op.clipboardEmpty");
             if (frame < 0) return OperationResult.Fail(NegativeTimeCode);
             var result = new OperationResult();
