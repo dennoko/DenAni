@@ -98,6 +98,9 @@ namespace Dennokoworks.DenAni.IK.Solvers
         /// <summary>注視の目標。</summary>
         public LookAtGoal LookAt;
 
+        /// <summary>肘・膝の目標を、曲げ方向の目安ではなく位置の目標として扱うか（ピン止め。<see cref="PinSolver"/>）。</summary>
+        public bool MidJointsAreTargets;
+
         /// <summary>スウィベルの決め方。</summary>
         public SwivelMode SwivelMode = SwivelMode.KeepCurrent;
 
@@ -121,6 +124,7 @@ namespace Dennokoworks.DenAni.IK.Solvers
             Array.Clear(m_Effectors, 0, m_Effectors.Length);
             Array.Clear(m_SwivelRadians, 0, m_SwivelRadians.Length);
             LookAt = default;
+            MidJointsAreTargets = false;
             SwivelMode = SwivelMode.KeepCurrent;
         }
 
@@ -131,6 +135,7 @@ namespace Dennokoworks.DenAni.IK.Solvers
             Array.Copy(other.m_Effectors, m_Effectors, m_Effectors.Length);
             Array.Copy(other.m_SwivelRadians, m_SwivelRadians, m_SwivelRadians.Length);
             LookAt = other.LookAt;
+            MidJointsAreTargets = other.MidJointsAreTargets;
             SwivelMode = other.SwivelMode;
         }
 

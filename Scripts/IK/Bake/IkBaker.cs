@@ -177,8 +177,8 @@ namespace Dennokoworks.DenAni.IK.Bake
             for (int e = 0; e < IkRequest.EffectorCount; e++)
             {
                 var eff = (IkEffector)e;
-                // 肘・膝はポールの目安なので誤差に含めない
-                if (eff >= IkEffector.LeftElbow) continue;
+                // 肘・膝はポールの目安なので誤差に含めない（ピン止めでは位置の目標）
+                if (eff >= IkEffector.LeftElbow && !original.MidJointsAreTargets) continue;
                 ref var goal = ref original[eff];
                 if (!goal.Active || goal.PositionWeight <= 0f) continue;
                 int bone = IkRequest.BoneIndexOf(m_Rig, eff);
