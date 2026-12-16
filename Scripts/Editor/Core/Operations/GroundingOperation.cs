@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Generic;
 using Dennokoworks.DenAni.Editor.Core.Session;
 using Dennokoworks.DenAni.Humanoid;
 using Dennokoworks.DenAni.Humanoid.Conversion;
@@ -228,9 +229,10 @@ namespace Dennokoworks.DenAni.Editor.Core.Operations
             var result = baker.Bake(current, request, new TwoBoneSolver(pose.Rig), ws);
             var values = new ChannelValues();
             values.SetAll(result.Values);
+            RefineFoot(pose, sole, current, foot, values, targetPosition, target);
 
             // つま先も地面と平行に（つま先の Muscle だけを取る）
-            var solved = pose.CreateWorkspace(result.Pose);
+            var solved = pose.CreateWorkspace(Apply(current, values));
             var toesBone = ToesBone(foot);
             int toesIndex = topo.GetBoneIndex(toesBone);
             if (toesIndex >= 0 && sole.TryGet(toesBone, out _, out var toesUp))
@@ -244,6 +246,130 @@ namespace Dennokoworks.DenAni.Editor.Core.Operations
 
             if (sole.TryGetContact(solved, topo, footBone, out var after)) error = Math.Abs(sole.HeightOf(after));
             return values;
+        }
+
+        private const int RefineIterations = 20;
+
+        /// <summary>
+        /// IK の結果では足の裏が水平にならないときに、脚の Muscle を数値的に仕上げる（減衰最小二乗法）。
+        /// 足首の Muscle は足の裏の左右の傾きをほとんど表せないので、股関節と膝の回転も使って水平にする。
+        /// 足の位置と向きは IK の目標の近くに、Muscle は IK の結果の近くに保つ。届かないときは何もしない。
+        /// </summary>
+        private static void RefineFoot(HumanoidPoseContext pose, FootSoleModel sole, in HumanPoseData current, GroundFoot foot,
+            ChannelValues values, Vector3 targetPosition, Quaternion targetRotation)
+        {
+            var topo = pose.Topology;
+            var footBone = FootBone(foot);
+            int footIndex = topo.GetBoneIndex(footBone);
+            var upperBone = foot == GroundFoot.Left ? HumanBodyBones.LeftUpperLeg : HumanBodyBones.RightUpperLeg;
+            var lowerBone = foot == GroundFoot.Left ? HumanBodyBones.LeftLowerLeg : HumanBodyBones.RightLowerLeg;
+
+            var muscles = new List<int>();
+            foreach (var bone in new[] { upperBone, lowerBone, footBone })
+                foreach (int m in MuscleMap.GetMusclesOfBone(bone)) muscles.Add(m);
+
+            var work = Apply(current, values);
+            var start = new float[muscles.Count];
+            for (int i = 0; i < start.Length; i++) start[i] = work.Muscles[muscles[i]];
+
+            var heading = PoseMath.Rotate(targetRotation, Vector3.forward);
+            int count = 7 + muscles.Count;
+
+            // 残差: 上向きの差(3)、高さ(1、1 mm を約 1° の重み)、位置のずれ(3、弱)、Muscle の動き(弱)
+            double[] Residuals(float[] x, out float tilt, out float miss)
+            {
+                for (int i = 0; i < x.Length; i++) work.Muscles[muscles[i]] = x[i];
+                var ws = pose.CreateWorkspace(work);
+                sole.TryGetUp(ws, topo, footBone, out var up);
+                sole.TryGetContact(ws, topo, footBone, out var contact);
+                var position = ws.GetWorldPosition(footIndex);
+                var forward = PoseMath.Rotate(ws.GetWorldRotation(footIndex), Vector3.forward);
+                float height = sole.HeightOf(contact);
+                tilt = Vector3.Angle(up, sole.GroundNormal);
+                miss = Math.Abs(height);
+
+                var r = new double[count];
+                for (int c = 0; c < 3; c++) r[c] = up[c] - sole.GroundNormal[c];
+                r[3] = height * 17.0;
+                var drift = PoseMath.RejectFrom(position - targetPosition, sole.GroundNormal);
+                var turn = PoseMath.RejectFrom(forward - heading, sole.GroundNormal);
+                for (int c = 0; c < 3; c++) r[4 + c] = drift[c] * 0.5 + turn[c] * 0.15;
+                for (int i = 0; i < x.Length; i++) r[7 + i] = (x[i] - start[i]) * 0.005;
+                return r;
+            }
+
+            static double Cost(double[] r)
+            {
+                double sum = 0;
+                foreach (var v in r) sum += v * v;
+                return sum;
+            }
+
+            var best = (float[])start.Clone();
+            var residual = Residuals(best, out float bestTilt, out float bestMiss);
+            if ((bestTilt < 0.5f && bestMiss < 0.002f) || bestMiss > ReachTolerance * 4f) return;
+
+            int n = muscles.Count;
+            double damping = 1e-3;
+            for (int iteration = 0; iteration < RefineIterations && !(bestTilt < 0.2f && bestMiss < 0.0005f); iteration++)
+            {
+                const float Step = 0.002f;
+                var jacobian = new double[count, n];
+                for (int j = 0; j < n; j++)
+                {
+                    var x = (float[])best.Clone();
+                    float h = x[j] + Step <= 1f ? Step : -Step;
+                    x[j] += h;
+                    var r = Residuals(x, out _, out _);
+                    for (int i = 0; i < count; i++) jacobian[i, j] = (r[i] - residual[i]) / h;
+                }
+
+                var matrix = new double[n, n + 1];
+                for (int a = 0; a < n; a++)
+                {
+                    for (int b = 0; b < n; b++)
+                        for (int i = 0; i < count; i++) matrix[a, b] += jacobian[i, a] * jacobian[i, b];
+                    for (int i = 0; i < count; i++) matrix[a, n] -= jacobian[i, a] * residual[i];
+                    matrix[a, a] += damping;
+                }
+                var delta = SolveLinear(matrix, n);
+
+                var next = (float[])best.Clone();
+                for (int j = 0; j < n; j++) next[j] = Mathf.Clamp(next[j] + (float)delta[j], -1f, 1f);
+                var nextResidual = Residuals(next, out float tilt, out float miss);
+                if (Cost(nextResidual) < Cost(residual))
+                {
+                    best = next;
+                    residual = nextResidual;
+                    bestTilt = tilt;
+                    bestMiss = miss;
+                    damping = Math.Max(1e-6, damping * 0.3);
+                }
+                else damping *= 10;
+            }
+            for (int i = 0; i < n; i++) values.Set(ChannelId.Muscle(muscles[i]), best[i]);
+        }
+
+        /// <summary>拡大係数行列 n×(n+1) の連立一次方程式を解く（部分ピボット選択のガウスの消去法。matrix は書き換える）。</summary>
+        private static double[] SolveLinear(double[,] matrix, int n)
+        {
+            for (int column = 0; column < n; column++)
+            {
+                int pivot = column;
+                for (int row = column + 1; row < n; row++)
+                    if (Math.Abs(matrix[row, column]) > Math.Abs(matrix[pivot, column])) pivot = row;
+                if (Math.Abs(matrix[pivot, column]) < 1e-12) continue;
+                for (int k = 0; k <= n; k++) (matrix[column, k], matrix[pivot, k]) = (matrix[pivot, k], matrix[column, k]);
+                for (int row = 0; row < n; row++)
+                {
+                    if (row == column) continue;
+                    double factor = matrix[row, column] / matrix[column, column];
+                    for (int k = column; k <= n; k++) matrix[row, k] -= factor * matrix[column, k];
+                }
+            }
+            var result = new double[n];
+            for (int i = 0; i < n; i++) result[i] = Math.Abs(matrix[i, i]) < 1e-12 ? 0 : matrix[i, n] / matrix[i, i];
+            return result;
         }
 
         /// <summary>
