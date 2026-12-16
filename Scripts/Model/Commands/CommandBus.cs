@@ -1,4 +1,5 @@
 using System;
+using Dennokoworks.DenAni.Model.Channels;
 using Dennokoworks.DenAni.Model.Document;
 using Dennokoworks.DenAni.Model.Viewport;
 
@@ -47,6 +48,9 @@ namespace Dennokoworks.DenAni.Model.Commands
     {
         private readonly ClipDocument m_Document;
         private bool m_Busy;
+        private ViewportState m_Viewport;
+        private bool m_Recording;
+        private int m_Pushes;
 
         public CommandBus(ClipDocument document, History history)
         {
@@ -60,7 +64,15 @@ namespace Dennokoworks.DenAni.Model.Commands
         /// <summary>
         /// <see cref="IViewOnlyCommand"/> が変えるビューの状態（EditSession が設定する）。null ならビューだけのコマンドは何もしない。
         /// </summary>
-        public ViewportState Viewport { get; set; }
+        public ViewportState Viewport
+        {
+            get => m_Viewport;
+            set
+            {
+                m_Viewport = value;
+                if (value != null) value.Overrides.Recorder = RecordPending;
+            }
+        }
 
         /// <summary>ドキュメントが変わったとき（実行、Undo、Redo）。</summary>
         public event Action<DocumentChangedEventArgs> DocumentChanged;
@@ -84,6 +96,7 @@ namespace Dennokoworks.DenAni.Model.Commands
             var changes = Run(ctx => command.Apply(ctx), view != null ? () => viewChanged = view.ApplyView(Viewport) : (Action)null);
             if (changes.IsEmpty && !viewChanged) return false;
             var result = History.Push(command, allowMerge);
+            m_Pushes++;
             if (!changes.IsEmpty)
                 Raise(changes, result == HistoryPushResult.Merged ? DocumentChangeOrigin.ExecuteMerged : DocumentChangeOrigin.Execute, command, command.AfterApply);
             return true;
@@ -95,7 +108,12 @@ namespace Dennokoworks.DenAni.Model.Commands
             var command = History.PeekUndo();
             if (command == null) return false;
             var view = command as IViewOnlyCommand;
-            var changes = Run(ctx => command.Revert(ctx), view != null ? () => view.RevertView(Viewport) : (Action)null);
+            var pending = (command as DocumentCommandBase)?.PendingChange;
+            var changes = Run(ctx => command.Revert(ctx), () =>
+            {
+                view?.RevertView(Viewport);
+                pending?.Apply(Viewport, true);
+            });
             History.StepBack();
             if (!changes.IsEmpty || view == null) Raise(changes, DocumentChangeOrigin.Undo, command, command.AfterRevert);
             return true;
@@ -107,10 +125,64 @@ namespace Dennokoworks.DenAni.Model.Commands
             var command = History.PeekRedo();
             if (command == null) return false;
             var view = command as IViewOnlyCommand;
-            var changes = Run(ctx => command.Apply(ctx), view != null ? () => view.ApplyView(Viewport) : (Action)null);
+            var pending = (command as DocumentCommandBase)?.PendingChange;
+            var changes = Run(ctx => command.Apply(ctx), () =>
+            {
+                view?.ApplyView(Viewport);
+                pending?.Apply(Viewport, false);
+            });
             History.StepForward();
             if (!changes.IsEmpty || view == null) Raise(changes, DocumentChangeOrigin.Redo, command, command.AfterApply);
             return true;
+        }
+
+        /// <summary>
+        /// この後、戻り値を Dispose するまでの仮ポーズの変化を Undo できるようにする。
+        /// その間にコマンドを実行していれば、そのコマンドの Undo / Redo で仮ポーズも戻る。実行していなければ
+        /// <see cref="EditPendingCommand"/> を積む。入れ子にした場合は外側だけが記録する。
+        /// frame は仮ポーズを作っていたフレーム（省略すると今のフレーム）。
+        /// </summary>
+        public IDisposable RecordPending(string labelKey = null, int? frame = null)
+        {
+            if (m_Recording || m_Busy || Viewport == null) return NoRecording.Instance;
+            m_Recording = true;
+            return new Recording(this, labelKey, frame ?? Viewport.Time.CurrentFrame);
+        }
+
+        private sealed class Recording : IDisposable
+        {
+            private CommandBus m_Bus;
+            private readonly string m_LabelKey;
+            private readonly int m_Frame;
+            private readonly int m_Pushes;
+            private readonly ChannelValues m_Before;
+
+            public Recording(CommandBus bus, string labelKey, int frame)
+            {
+                m_Bus = bus;
+                m_LabelKey = labelKey;
+                m_Frame = frame;
+                m_Pushes = bus.m_Pushes;
+                m_Before = new ChannelValues(bus.Viewport.Overrides.Pending);
+            }
+
+            public void Dispose()
+            {
+                var bus = m_Bus;
+                if (bus == null) return;
+                m_Bus = null;
+                bus.m_Recording = false;
+                var delta = PendingDelta.Between(m_Before, bus.Viewport.Overrides.Pending, m_Frame);
+                if (delta == null) return;
+                if (bus.m_Pushes != m_Pushes && bus.History.PeekUndo() is DocumentCommandBase command) command.AttachPending(delta);
+                else bus.History.Push(new EditPendingCommand(delta, m_LabelKey), false);
+            }
+        }
+
+        private sealed class NoRecording : IDisposable
+        {
+            public static readonly NoRecording Instance = new NoRecording();
+            public void Dispose() { }
         }
 
         /// <summary>履歴の任意の位置（Cursor）へ移る（P1-UNDO-06）。移動した項目の数を返す。</summary>

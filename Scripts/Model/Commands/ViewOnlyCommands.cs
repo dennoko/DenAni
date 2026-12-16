@@ -26,6 +26,109 @@ namespace Dennokoworks.DenAni.Model.Commands
     }
 
     /// <summary>
+    /// 1 回の操作で仮ポーズ（Pending）がどう変わったか。Undo / Redo で仮ポーズを操作の前後の状態に戻すために持つ。
+    /// </summary>
+    [Serializable]
+    public sealed class PendingDelta
+    {
+        [SerializeField] private List<ChannelId> m_Channels = new List<ChannelId>();
+        [SerializeField] private ChannelValues m_Before = new ChannelValues();
+        [SerializeField] private ChannelValues m_After = new ChannelValues();
+        [SerializeField] private int m_Frame;
+
+        /// <summary>before から after への変化（frame は仮ポーズを作っていたフレーム）。変化が無ければ null。</summary>
+        public static PendingDelta Between(IReadOnlyChannelValues before, IReadOnlyChannelValues after, int frame)
+        {
+            if (before == null) throw new ArgumentNullException(nameof(before));
+            if (after == null) throw new ArgumentNullException(nameof(after));
+            var delta = new PendingDelta { m_Frame = Math.Max(0, frame) };
+            foreach (var kv in before)
+            {
+                if (after.TryGetValue(kv.Key, out float now) && now.Equals(kv.Value)) continue;
+                delta.Add(kv.Key, before, after);
+            }
+            foreach (var kv in after)
+                if (!before.Contains(kv.Key)) delta.Add(kv.Key, before, after);
+            return delta.IsEmpty ? null : delta;
+        }
+
+        public bool IsEmpty => m_Channels == null || m_Channels.Count == 0;
+        /// <summary>仮ポーズを作っていたフレーム。</summary>
+        public int Frame => m_Frame;
+        public int Count => m_Channels?.Count ?? 0;
+
+        private void Add(ChannelId channel, IReadOnlyChannelValues before, IReadOnlyChannelValues after)
+        {
+            m_Channels.Add(channel);
+            if (before.TryGetValue(channel, out float b)) m_Before.Set(channel, b);
+            if (after.TryGetValue(channel, out float a)) m_After.Set(channel, a);
+        }
+
+        /// <summary>この変化の後に next の変化が起きたものにまとめる。</summary>
+        public void Append(PendingDelta next)
+        {
+            if (next == null || next.IsEmpty) return;
+            var known = new HashSet<ChannelId>(m_Channels);
+            foreach (var channel in next.m_Channels)
+            {
+                if (known.Add(channel))
+                {
+                    m_Channels.Add(channel);
+                    if (next.m_Before.TryGetValue(channel, out float b)) m_Before.Set(channel, b);
+                }
+                if (next.m_After.TryGetValue(channel, out float a)) m_After.Set(channel, a);
+                else m_After.Remove(channel);
+            }
+        }
+
+        /// <summary>仮ポーズを操作の後（revert なら前）の状態にする。値を戻すときは、仮ポーズを作っていたフレームに移る。</summary>
+        public bool Apply(ViewportState viewport, bool revert)
+        {
+            if (viewport == null || IsEmpty) return false;
+            var target = revert ? m_Before : m_After;
+            var set = new List<KeyValuePair<ChannelId, float>>();
+            var remove = new List<ChannelId>();
+            foreach (var channel in m_Channels)
+            {
+                if (target.TryGetValue(channel, out float v)) set.Add(new KeyValuePair<ChannelId, float>(channel, v));
+                else remove.Add(channel);
+            }
+            if (set.Count > 0) viewport.Time.SetFrame(m_Frame);
+            using (viewport.Overrides.BeginBatch())
+            {
+                viewport.Overrides.RemovePending(remove);
+                viewport.Overrides.SetPending(set);
+            }
+            return true;
+        }
+
+        public long EstimatedBytes => Count * 48L;
+    }
+
+    /// <summary>キー登録を伴わない仮ポーズの編集（オートキー OFF の操作など）を 1 つの Undo 単位にする。</summary>
+    [Serializable]
+    public sealed class EditPendingCommand : DocumentCommandBase, IViewOnlyCommand
+    {
+        public const string DefaultLabelKey = "cmd.editPending";
+
+        [SerializeField] private PendingDelta m_Delta;
+
+        public EditPendingCommand(PendingDelta delta, string labelKey = DefaultLabelKey)
+            : base(labelKey ?? DefaultLabelKey, null)
+        {
+            m_Delta = delta ?? throw new ArgumentNullException(nameof(delta));
+        }
+
+        public PendingDelta Delta => m_Delta;
+
+        public override void Apply(IDocumentMutationContext ctx) { }
+        public override void Revert(IDocumentMutationContext ctx) { }
+        public bool ApplyView(ViewportState viewport) => m_Delta != null && m_Delta.Apply(viewport, false);
+        public bool RevertView(ViewportState viewport) => m_Delta != null && m_Delta.Apply(viewport, true);
+        public override long EstimatedBytes => 64 + (m_Delta?.EstimatedBytes ?? 0);
+    }
+
+    /// <summary>
     /// 仮ポーズ（Pending）の破棄（P1-POSE-03、UI_UX_PLAN.md §4.4、C-15）。破棄した値と、そのときのフレームを持つ。
     /// <list type="bullet">
     /// <item>Apply: 持っているチャンネルを Pending から消す</item>

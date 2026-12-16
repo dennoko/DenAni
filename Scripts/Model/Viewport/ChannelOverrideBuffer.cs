@@ -67,6 +67,15 @@ namespace Dennokoworks.DenAni.Model.Viewport
         [NonSerialized] private OverrideLayers m_BatchLayers;
         [NonSerialized] private HashSet<ChannelId> m_BatchChannels;
 
+        /// <summary>仮ポーズの変化を Undo できるように記録する処理（CommandBus が設定する）。</summary>
+        internal Func<string, int?, IDisposable> Recorder { get; set; }
+
+        /// <summary>
+        /// この後、戻り値を Dispose するまでの仮ポーズの変化を Undo の 1 件にする（<see cref="Commands.CommandBus.RecordPending"/>）。
+        /// 履歴とつながっていないバッファでは何もしない（戻り値は null）。
+        /// </summary>
+        public IDisposable Record(string labelKey = null, int? frame = null) => Recorder?.Invoke(labelKey, frame);
+
         /// <summary>値が変わったとき。</summary>
         public event Action<OverrideChangedEventArgs> Changed;
 

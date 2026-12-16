@@ -49,7 +49,22 @@ namespace Dennokoworks.DenAni.Model.Commands
             if (!(next is DocumentCommandBase other) || !HasSameInteraction(other)) return false;
             if (!TryMergeCore(other)) return false;
             TakeAfterApplyFrom(other);
+            AttachPending(other.PendingChange);
             return true;
+        }
+
+        // このコマンドと一緒に変わった仮ポーズ（キー登録で消えた値など）。無ければ null か空
+        [SerializeField] private PendingDelta m_PendingChange;
+
+        /// <summary>このコマンドと一緒に変わった仮ポーズ（無ければ null）。Undo / Redo で一緒に戻す。</summary>
+        public PendingDelta PendingChange => m_PendingChange != null && !m_PendingChange.IsEmpty ? m_PendingChange : null;
+
+        /// <summary>このコマンドと一緒に起きた仮ポーズの変化を覚える（すでにあれば後ろにまとめる）。</summary>
+        internal void AttachPending(PendingDelta delta)
+        {
+            if (delta == null || delta.IsEmpty) return;
+            if (PendingChange == null) m_PendingChange = delta;
+            else m_PendingChange.Append(delta);
         }
 
         /// <summary>
