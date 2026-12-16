@@ -164,7 +164,13 @@ namespace Dennokoworks.DenAni.Editor.UI.Window
             return false;
         }
 
-        private void CreateGUI() => Rebuild();
+        private void CreateGUI()
+        {
+            // 何も無い所をクリックしてもキー入力を受けられるように、ルートをフォーカス可能にする
+            rootVisualElement.focusable = true;
+            rootVisualElement.RegisterCallback<KeyDownEvent>(Scene.DenAniShortcuts.HandleWindowEscape);
+            Rebuild();
+        }
 
         private void OnSessionChanged(EditSession session) => Rebuild();
 

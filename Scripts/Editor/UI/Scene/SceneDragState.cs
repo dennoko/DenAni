@@ -6,7 +6,7 @@ namespace Dennokoworks.DenAni.Editor.UI.Scene
     /// <summary>
     /// Scene ビューのツールのドラッグ中かどうか（UI_UX_PLAN.md §4.4。Esc の優先順位: ドラッグの取り消し → 未登録の変更の破棄）。
     /// ツールはドラッグを始めたら <see cref="Begin"/>、確定か取り消しをしたら <see cref="End"/> を呼ぶ。
-    /// Esc のショートカットは <see cref="CancelActive"/> でドラッグを取り消す（ShortcutManager がキーを先に取るため、ツールの OnSceneGUI に Esc が届かないことがある）。
+    /// Esc の処理（<see cref="DenAniShortcuts"/>）は <see cref="CancelActive"/> でドラッグを取り消す（先にキーを受けるため、ツールの OnSceneGUI に Esc が届かないことがある）。
     /// </summary>
     public static class SceneDragState
     {

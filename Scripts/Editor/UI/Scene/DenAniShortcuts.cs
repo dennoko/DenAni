@@ -4,6 +4,7 @@ using Dennokoworks.DenAni.Editor.UI.Window;
 using UnityEditor;
 using UnityEditor.ShortcutManagement;
 using UnityEngine;
+using UnityEngine.UIElements;
 
 namespace Dennokoworks.DenAni.Editor.UI.Scene
 {
@@ -11,7 +12,9 @@ namespace Dennokoworks.DenAni.Editor.UI.Scene
     /// ショートカット（ARCHITECTURE.md §11.5）。
     /// <list type="bullet">
     /// <item>DenAni ウィンドウにフォーカスがあるとき: Ctrl+Z / Ctrl+Y（Ctrl+Shift+Z）は DenAni の履歴（Unity の Undo を使わない）</item>
-    /// <item>編集の操作（K、Shift+K、Esc、Space、, / .、Alt+, / Alt+.、/、M、Tab、G / Shift+G、Ctrl+S）は <see cref="EditActions"/> に渡す。
+    /// <item>Esc: Unity はショートカットに Escape を割り当てられないので、Scene ビューと DenAni ウィンドウのキー入力を直接受ける
+    ///   （<see cref="HandleSceneEscape"/> / <see cref="HandleWindowEscape"/>）</item>
+    /// <item>編集の操作（K、Shift+K、Space、, / .、Alt+, / Alt+.、/、M、Tab、G / Shift+G、Ctrl+S）は <see cref="EditActions"/> に渡す。
     ///   Scene ビューと DenAni ウィンドウの両方の文脈に登録する（Ctrl+S はウィンドウだけ）。ID は <see cref="SceneIds"/> と <see cref="WindowIds"/></item>
     /// <item>Scene ビュー: Unity 2022.3 では IShortcutToolContext と ShortcutManager.RegisterContext が公開されていないため、
     ///   Scene ビューの文脈のショートカットとして登録し、DenAni のツールが有効なときだけ DenAni の履歴へ、それ以外は Unity の Undo へ渡す</item>
@@ -46,7 +49,6 @@ namespace Dennokoworks.DenAni.Editor.UI.Scene
         {
             public const string Key = "DenAni/Scene/Key";
             public const string KeyFullBody = "DenAni/Scene/Key Full Body";
-            public const string Escape = "DenAni/Scene/Cancel or Discard Unkeyed";
             public const string PlayPause = "DenAni/Scene/Play or Stop";
             public const string PreviousFrame = "DenAni/Scene/Previous Frame";
             public const string NextFrame = "DenAni/Scene/Next Frame";
@@ -64,7 +66,6 @@ namespace Dennokoworks.DenAni.Editor.UI.Scene
         {
             public const string Key = "DenAni/Window/Key";
             public const string KeyFullBody = "DenAni/Window/Key Full Body";
-            public const string Escape = "DenAni/Window/Cancel or Discard Unkeyed";
             public const string PlayPause = "DenAni/Window/Play or Stop";
             public const string PreviousFrame = "DenAni/Window/Previous Frame";
             public const string NextFrame = "DenAni/Window/Next Frame";
@@ -85,8 +86,6 @@ namespace Dennokoworks.DenAni.Editor.UI.Scene
         private static void SceneKey() => EditActions.Key(S, Rt, KeyScope.Default);
         [Shortcut(SceneIds.KeyFullBody, typeof(SceneView), KeyCode.K, ShortcutModifiers.Shift)]
         private static void SceneKeyFullBody() => EditActions.Key(S, Rt, KeyScope.FullBody);
-        [Shortcut(SceneIds.Escape, typeof(SceneView), KeyCode.Escape)]
-        private static void SceneEscape() => EditActions.Escape(S, Rt);
         [Shortcut(SceneIds.PlayPause, typeof(SceneView), KeyCode.Space)]
         private static void ScenePlayPause() => EditActions.TogglePlay(S, Rt);
         [Shortcut(SceneIds.PreviousFrame, typeof(SceneView), KeyCode.Comma)]
@@ -112,8 +111,6 @@ namespace Dennokoworks.DenAni.Editor.UI.Scene
         private static void WindowKey() => EditActions.Key(S, Rt, KeyScope.Default);
         [Shortcut(WindowIds.KeyFullBody, typeof(DenAniWindow), KeyCode.K, ShortcutModifiers.Shift)]
         private static void WindowKeyFullBody() => EditActions.Key(S, Rt, KeyScope.FullBody);
-        [Shortcut(WindowIds.Escape, typeof(DenAniWindow), KeyCode.Escape)]
-        private static void WindowEscape() => EditActions.Escape(S, Rt);
         [Shortcut(WindowIds.PlayPause, typeof(DenAniWindow), KeyCode.Space)]
         private static void WindowPlayPause() => EditActions.TogglePlay(S, Rt);
         [Shortcut(WindowIds.PreviousFrame, typeof(DenAniWindow), KeyCode.Comma)]
@@ -136,6 +133,33 @@ namespace Dennokoworks.DenAni.Editor.UI.Scene
         private static void WindowGroundBody() => EditActions.GroundBody(S, Rt);
         [Shortcut(WindowIds.Save, typeof(DenAniWindow), KeyCode.S, ShortcutModifiers.Action)]
         private static void WindowSave() => EditActions.Save(S, Rt);
+
+        // ---------------- Esc ----------------
+
+        [InitializeOnLoadMethod]
+        private static void RegisterSceneEscape()
+        {
+            SceneView.duringSceneGui -= HandleSceneEscape;
+            SceneView.duringSceneGui += HandleSceneEscape;
+        }
+
+        // 何もしなかった Esc は消費しない（Unity の既定の動作を残す）
+        private static void HandleSceneEscape(SceneView view)
+        {
+            var e = Event.current;
+            if (e.type != EventType.KeyDown || e.keyCode != KeyCode.Escape || e.modifiers != EventModifiers.None) return;
+            if (EditorGUIUtility.editingTextField) return;
+            if (EditActions.Escape(S, Rt)) e.Use();
+        }
+
+        /// <summary>DenAni ウィンドウの Esc。文字の入力中は、入力の取り消しを優先する。</summary>
+        public static void HandleWindowEscape(KeyDownEvent e)
+        {
+            if (e.keyCode != KeyCode.Escape || e.modifiers != EventModifiers.None) return;
+            for (var element = e.target as VisualElement; element != null; element = element.parent)
+                if (element.ClassListContains(TextField.ussClassName) || element.ClassListContains("unity-base-text-field")) return;
+            if (EditActions.Escape(S, Rt)) e.StopPropagation();
+        }
 
         /// <summary>DenAni の履歴で元に戻す（セッションが無い、または useDenAni が false なら Unity の Undo）。</summary>
         public static bool UndoOrForward(bool useDenAni)
