@@ -179,24 +179,26 @@ namespace Dennokoworks.DenAni.Tests.Features
             using (var context = Context())
             {
                 var root = new LayerPanel().Create(context);
-                Assert.AreEqual(0, root.Query<Slider>().ToList().Count, "no layer rows");
+                // パネルには合成用のスライダーもあるので、レイヤーの行のウェイトだけを数える
+                UQueryBuilder<Slider> LayerWeights() => root.Query<Slider>().Where(s => s.tooltip == Dennokoworks.DenAni.Editor.Features.Common.UI.FeatureUi.TooltipOf("features.layers.weight"));
+                Assert.AreEqual(0, LayerWeights().ToList().Count, "no layer rows");
                 AddLayer("A");
-                Assert.AreEqual(1, root.Query<Slider>().ToList().Count, "one weight slider per layer");
+                Assert.AreEqual(1, LayerWeights().ToList().Count, "one weight slider per layer");
                 AddLayer("B");
-                Assert.AreEqual(2, root.Query<Slider>().ToList().Count);
+                Assert.AreEqual(2, LayerWeights().ToList().Count);
 
                 // 設定だけの変更では行を作り直さず、表示を更新する（一番上の行が最後のレイヤー）
                 var layers = LayerOperations.GetLayers(m_Session.Document);
-                var topSlider = root.Query<Slider>().First();
+                var topSlider = LayerWeights().First();
                 Assert.IsTrue(FeatureOperations.Run(m_Session, LayerOperations.SetWeight(m_Session.Document, layers[1].Id, 0.25f)));
-                Assert.AreSame(topSlider, root.Query<Slider>().First(), "rows are kept when only properties change");
+                Assert.AreSame(topSlider, LayerWeights().First(), "rows are kept when only properties change");
                 Assert.AreEqual(0.25f, topSlider.value, 1e-6f, "the top row shows the last layer");
-                Assert.AreEqual(1f, root.Query<Slider>().Last().value, 1e-6f);
+                Assert.AreEqual(1f, LayerWeights().Last().value, 1e-6f);
 
                 Assert.IsTrue(m_Session.Commands.Undo());
                 Assert.AreEqual(1f, topSlider.value, 1e-6f);
                 Assert.IsTrue(FeatureOperations.Run(m_Session, LayerOperations.RemoveLayer(m_Session.Document, layers[0].Id)));
-                Assert.AreEqual(1, root.Query<Slider>().ToList().Count, "rows are rebuilt when the structure changes");
+                Assert.AreEqual(1, LayerWeights().ToList().Count, "rows are rebuilt when the structure changes");
             }
         }
 

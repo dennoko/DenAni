@@ -158,7 +158,11 @@ namespace Dennokoworks.DenAni.Tests.UI
         private EditSession HumanoidSession()
         {
             var avatar = m_Cleanup.Add(TestAvatarFactory.CreateTPose());
-            return new EditSession(null, new ClipDocument(60f, 60), AvatarContext.Capture(avatar.Root), null, EditTargetMode.Direct);
+            var context = AvatarContext.Capture(avatar.Root);
+            // テストのアバターは Unity の Humanoid ではないので、姿勢のサービスを直接入れる
+            var rig = TestRig.Create();
+            context.SetService(typeof(HumanoidPoseService), new HumanoidPoseService(rig.Converter, rig.Rig));
+            return new EditSession(null, new ClipDocument(60f, 60), context, null, EditTargetMode.Direct);
         }
 
         private EditSession GenericSession()

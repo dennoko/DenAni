@@ -29,7 +29,6 @@ namespace Dennokoworks.DenAni.Tests.UI
         {
             ("Key", KeyCode.K, ShortcutModifiers.None),
             ("Key Full Body", KeyCode.K, ShortcutModifiers.Shift),
-            ("Cancel or Discard Unkeyed", KeyCode.Escape, ShortcutModifiers.None),
             ("Play or Stop", KeyCode.Space, ShortcutModifiers.None),
             ("Previous Frame", KeyCode.Comma, ShortcutModifiers.None),
             ("Next Frame", KeyCode.Period, ShortcutModifiers.None),

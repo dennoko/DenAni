@@ -249,7 +249,7 @@ namespace Dennokoworks.DenAni.Tests.Features
                 Assert.AreEqual(id, target.ActiveLayerId);
                 Assert.IsTrue(target.TryGetCurve(Arm, out var layerCurve));
                 Assert.AreEqual(0.8f, layerCurve.Evaluate(0.5f), 1e-4f);
-                CollectionAssert.AreEqual(new[] { Arm }, target.GetChannels().ToArray());
+                CollectionAssert.AreEquivalent(new[] { Arm, EditLayerTargets.WeightChannel }, target.GetChannels().ToArray(), "the layer's tracks and its weight");
 
                 var values = new ChannelValues();
                 values.Set(Arm, 0.4f);
