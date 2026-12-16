@@ -88,6 +88,7 @@ namespace Dennokoworks.DenAni.Editor.Features.Layers
         public static int ApplyToPending(EditSession session, IReadOnlyChannelValues other, float weight, LayerMaskData mask = null)
         {
             if (session == null) throw new ArgumentNullException(nameof(session));
+            using var record = session.Overrides.Record();
             var current = SampleCurrent(session);
             var blended = Blend(current, other, weight, mask);
             var changed = new ChannelValues();

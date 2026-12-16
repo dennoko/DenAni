@@ -178,6 +178,7 @@ namespace Dennokoworks.DenAni.Editor.Features.Layers
             }
             float time = session.Viewport.Time.GetCurrentTime(session.Document.FrameRate);
             var result = SetLayerKeys(session.Document, layerId, values, time);
+            using var record = session.Overrides.Record();
             if (result.Success && result.HasCommand && FeatureOperations.Run(session, result))
                 session.Overrides.RemovePending(result.AffectedChannels);
             return result;

@@ -108,7 +108,7 @@ namespace Dennokoworks.DenAni.Editor.Features.Layers.UI
                     context.Report(preview.Commit(session));
                     context.RequestSample();
                 }),
-                FeatureUi.Button("features.poseBlend.keep", () => preview.Keep()),
+                FeatureUi.Button("features.poseBlend.keep", () => preview.Keep(context.Session)),
                 FeatureUi.Button("features.poseBlend.cancel", () =>
                 {
                     preview.Cancel(session);

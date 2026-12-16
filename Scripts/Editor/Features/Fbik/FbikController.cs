@@ -244,6 +244,7 @@ namespace Dennokoworks.DenAni.Editor.Features.Fbik
             LastResult = m_Result;
             if (overrides != null)
             {
+                using var record = overrides.Record();
                 overrides.SetInteraction(m_Result.Values);
                 overrides.CommitInteractionToPending();
             }
@@ -254,6 +255,7 @@ namespace Dennokoworks.DenAni.Editor.Features.Fbik
         public IkBakeResult EndDrag(EditSession session, Vector3 position, Quaternion? rotation, bool autoKey)
         {
             if (session == null) throw new ArgumentNullException(nameof(session));
+            using var record = session.Overrides.Record();
             var r = EndDrag(position, rotation, session.Overrides);
             if (autoKey) CommitOverridesOperation.Run(session, new List<ChannelId>(r.Values.Channels));
             return r;

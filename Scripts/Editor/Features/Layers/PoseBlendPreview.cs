@@ -81,13 +81,33 @@ namespace Dennokoworks.DenAni.Editor.Features.Layers
             var values = new ChannelValues();
             foreach (var ch in m_Touched) if (session.Overrides.TryGetOverride(ch, out float v)) values.Set(ch, v);
             var result = CommitOverridesOperation.Build(session.Document, values, m_Frame);
+            // Undo ではプレビューを始める前の仮ポーズに戻すため、いったん戻してから記録を始める
+            var previewed = new ChannelValues(session.Overrides.Pending);
+            RestoreAll(session);
+            using var record = session.Overrides.Record(null, m_Frame);
+            session.Overrides.SetPending(previewed);
             if (OperationRunner.Run(session, result)) session.Overrides.RemovePending(result.CommittedChannels);
             Reset();
             return result;
         }
 
         /// <summary>キーにせず、仮ポーズのまま確定する（後で通常のキー登録でキーにする）。</summary>
-        public void Keep() => Reset();
+        public void Keep(EditSession session = null)
+        {
+            if (IsActive && session != null)
+            {
+                var previewed = new ChannelValues(session.Overrides.Pending);
+                RestoreAll(session);
+                using var record = session.Overrides.Record(null, m_Frame);
+                session.Overrides.SetPending(previewed);
+            }
+            Reset();
+        }
+
+        private void RestoreAll(EditSession session)
+        {
+            foreach (var ch in new List<ChannelId>(m_Touched)) Restore(session, ch);
+        }
 
         private void Restore(EditSession session, ChannelId ch)
         {
