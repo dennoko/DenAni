@@ -51,8 +51,9 @@ namespace Dennokoworks.DenAni.Editor.UI.Extensibility
         /// 作る。notify はユーザーへの短い通知（null ならログ）。
         /// セッションの各イベントを購読し、<see cref="Changed"/> にまとめて流す。使い終わったら Dispose。
         /// </summary>
-        public PanelContext(EditSession session, SessionRuntime runtime = null, Action<string> notify = null)
+        public PanelContext(EditSession session, SessionRuntime runtime = null, Action<string> notify = null, KeyClipboard clipboard = null)
         {
+            Clipboard = clipboard ?? new KeyClipboard();
             Session = session;
             Runtime = runtime;
             m_Notify = notify;
@@ -113,6 +114,8 @@ namespace Dennokoworks.DenAni.Editor.UI.Extensibility
 
         /// <summary>編集セッション（無ければ null）。</summary>
         public EditSession Session { get; }
+        /// <summary>キーのクリップボード（ウィンドウ内の全パネルで共有する）。</summary>
+        public KeyClipboard Clipboard { get; }
         /// <summary>セッションの実行環境（保存、プレビュー。テストでは null のことがある）。</summary>
         public SessionRuntime Runtime { get; }
         public bool HasSession => Session != null;

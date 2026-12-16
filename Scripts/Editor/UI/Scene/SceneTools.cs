@@ -557,9 +557,9 @@ namespace Dennokoworks.DenAni.Editor.UI.Scene
         {
             switch (h)
             {
-                case IkHandle.LookAt: return new Color(1f, 0.85f, 0.2f);
-                case IkHandle.Hips: return new Color(0.8f, 0.4f, 1f);
-                default: return IsPole(h) ? new Color(0.4f, 1f, 0.6f) : new Color(1f, 0.45f, 0.3f);
+                case IkHandle.LookAt: return UiColors.IkLookAt;
+                case IkHandle.Hips: return UiColors.IkHips;
+                default: return IsPole(h) ? UiColors.IkPole : UiColors.IkEffectorColor;
             }
         }
     }

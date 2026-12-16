@@ -44,7 +44,7 @@ namespace Dennokoworks.DenAni.Editor.UI.Panels
                 var label = (Label)e;
                 int cursor = session.History.Cursor;
                 label.text = (i == cursor ? "> " : "   ") + labels[i];
-                label.style.color = i > cursor ? new StyleColor(new Color(0.55f, 0.55f, 0.55f)) : new StyleColor(StyleKeyword.Null);
+                label.style.color = i > cursor ? new StyleColor(UiColors.DimText) : new StyleColor(StyleKeyword.Null);
             })
             {
                 selectionType = SelectionType.Single,
