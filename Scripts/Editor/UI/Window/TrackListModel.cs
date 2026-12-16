@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Dennokoworks.DenAni.Editor.Core.Session;
 using Dennokoworks.DenAni.Editor.UI.Extensibility;
 using Dennokoworks.DenAni.Humanoid;
 using Dennokoworks.DenAni.Model.Channels;
@@ -197,6 +198,7 @@ namespace Dennokoworks.DenAni.Editor.UI.Window
         /// <summary>チャンネルの表示名。</summary>
         public static string GetTrackTitle(ChannelId channel)
         {
+            if (EditLayerTargets.IsWeightChannel(channel)) return UiText.Get("ui.timeline.layer.weightTrack");
             switch (channel.Kind)
             {
                 case ChannelKind.Muscle: return HumanoidChannelNaming.GetMuscleClipName(channel.Index);
@@ -215,6 +217,11 @@ namespace Dennokoworks.DenAni.Editor.UI.Window
         /// <summary>チャンネルの既定のグループ（鍵、表示名、並び順）。</summary>
         public static void Classify(ChannelId channel, out string key, out string title, out int order)
         {
+            if (EditLayerTargets.IsWeightChannel(channel))
+            {
+                key = "layer:weight"; title = UiText.Get("ui.timeline.layer.weightGroup"); order = -1;
+                return;
+            }
             switch (channel.Kind)
             {
                 case ChannelKind.Root:

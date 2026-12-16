@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Dennokoworks.DenAni.Editor.Core.Operations;
+using Dennokoworks.DenAni.Editor.Core.Session;
 using Dennokoworks.DenAni.Editor.Core.Settings;
 using Dennokoworks.DenAni.Editor.UI.Extensibility;
 using Dennokoworks.DenAni.Model.Channels;
@@ -94,6 +95,8 @@ namespace Dennokoworks.DenAni.Editor.UI.Window
         public const float RulerHeight = 26f;
         /// <summary>空の状態のガイドの名前（テスト用）。</summary>
         public const string EmptyGuideName = "timeline-empty-guide";
+        /// <summary>矩形選択の枠の要素の名前（テスト用）。</summary>
+        public const string MarqueeName = "timeline-marquee";
 
         private static readonly Color s_KeyColor = new Color(0.85f, 0.85f, 0.85f);
         private static readonly Color s_KeySelectedColor = new Color(1f, 0.6f, 0.15f);
@@ -115,6 +118,15 @@ namespace Dennokoworks.DenAni.Editor.UI.Window
         private readonly List<KeyStrip> m_Strips = new List<KeyStrip>();
         private readonly InlinePrompt m_Prompt;
         private readonly Label m_EmptyGuide;
+        private readonly VisualElement m_MarqueeOverlay;
+        private readonly VisualElement m_ListHost;
+        private Rect m_MarqueeRect;
+        private bool m_MarqueeVisible;
+        private readonly VisualElement m_LayerBar;
+        private string m_LayerBarSignature;
+        private readonly Dictionary<int, Button> m_LayerButtons = new Dictionary<int, Button>();
+        private Slider m_LayerWeight;
+        private string m_LayerWeightInteraction;
 
         // ドラッグ中のキーの移動（フレーム）
         private int m_DragDelta;
@@ -152,6 +164,14 @@ namespace Dennokoworks.DenAni.Editor.UI.Window
                 Refresh();
             }));
             Add(filterBar);
+
+            // レイヤーの切り替え（IM11。レイヤーが無いときは出さない）
+            m_LayerBar = new VisualElement();
+            m_LayerBar.style.flexDirection = FlexDirection.Row;
+            m_LayerBar.style.flexWrap = Wrap.Wrap;
+            m_LayerBar.style.alignItems = Align.Center;
+            m_LayerBar.style.display = DisplayStyle.None;
+            Add(m_LayerBar);
 
             // 数の入力（右クリックのメニューから出す）
             m_Prompt = new InlinePrompt();
@@ -191,9 +211,19 @@ namespace Dennokoworks.DenAni.Editor.UI.Window
             m_EmptyGuide.style.opacity = 0.75f;
             m_EmptyGuide.style.fontSize = 13;
             listHost.Add(m_EmptyGuide);
+            m_MarqueeOverlay = new VisualElement { pickingMode = PickingMode.Ignore, name = MarqueeName };
+            m_MarqueeOverlay.style.position = Position.Absolute;
+            m_MarqueeOverlay.style.left = 0;
+            m_MarqueeOverlay.style.right = 0;
+            m_MarqueeOverlay.style.top = 0;
+            m_MarqueeOverlay.style.bottom = 0;
+            m_MarqueeOverlay.generateVisualContent += DrawMarquee;
+            listHost.Add(m_MarqueeOverlay);
+            m_ListHost = listHost;
             Add(listHost);
 
             RegisterCallback<KeyDownEvent>(OnKeyDown);
+            KeyEditShortcuts.Attach(this, m_Context, RequestDuplicate);
             RegisterCallback<WheelEvent>(OnWheel, TrickleDown.TrickleDown);
             m_Scale.Changed += RepaintStrips;
             if (filter != null) filter.Changed += Refresh;
@@ -249,13 +279,167 @@ namespace Dennokoworks.DenAni.Editor.UI.Window
         public void Refresh()
         {
             var session = m_Context.Session;
-            m_Model.Rebuild(session?.Document, session?.Viewport.Filter, session?.Viewport.Selection);
+            RefreshLayerBar();
+            m_Model.Rebuild(m_Context.EditDocument, session?.Viewport.Filter, session?.Viewport.Selection);
             m_Items.Clear();
             m_Items.AddRange(m_Model.Rows);
             m_List.RefreshItems();
             bool empty = session == null || !StatusHints.HasAnyKey(session);
             m_EmptyGuide.style.display = empty ? DisplayStyle.Flex : DisplayStyle.None;
             RepaintStrips();
+        }
+
+        // ---------------- レイヤーの切り替え（IM11） ----------------
+
+        /// <summary>レイヤーの切り替えの表示（テスト用）。レイヤーが無いときは非表示。</summary>
+        public VisualElement LayerBar => m_LayerBar;
+
+        private static readonly Color s_ChipActive = new Color(0.25f, 0.45f, 0.8f, 0.55f);
+        private static readonly Color s_ChipOn = new Color(0.85f, 0.55f, 0.15f, 0.7f);
+
+        private void RefreshLayerBar()
+        {
+            var session = m_Context.Session;
+            var target = session != null ? LayerEditView.TargetOf(session) : null;
+            if (target == null || target.Layers.Count == 0)
+            {
+                if (m_LayerBarSignature != string.Empty)
+                {
+                    m_LayerBarSignature = string.Empty;
+                    m_LayerBar.Clear();
+                    m_LayerButtons.Clear();
+                    m_LayerBar.style.display = DisplayStyle.None;
+                }
+                return;
+            }
+            // 重みの数値だけが変わったときは作り直さない（スライダーのドラッグを途切れさせない）
+            var sb = new System.Text.StringBuilder();
+            sb.Append(target.ActiveLayerId).Append('|');
+            foreach (var l in target.Layers)
+                sb.Append(l.Id).Append(':').Append(l.Name).Append(l.Muted ? 'm' : '-').Append(l.Solo ? 's' : '-').Append(l.Effective ? 'e' : '-')
+                    .Append(l.Additive ? 'a' : '-').Append(l.HasWeightCurve ? 'c' : '-').Append(';');
+            string signature = sb.ToString();
+            if (signature != m_LayerBarSignature)
+            {
+                m_LayerBarSignature = signature;
+                BuildLayerBar(target);
+            }
+            UpdateLayerBarValues(target);
+        }
+
+        private void BuildLayerBar(IEditLayerTarget target)
+        {
+            m_LayerBar.Clear();
+            m_LayerButtons.Clear();
+            m_LayerWeight = null;
+            m_LayerBar.style.display = DisplayStyle.Flex;
+            var caption = new Label(UiText.Get("ui.timeline.layer.label")) { tooltip = UiText.Get("ui.timeline.layer.label.tooltip") };
+            caption.style.marginLeft = 4;
+            caption.style.marginRight = 4;
+            m_LayerBar.Add(caption);
+
+            var baseButton = new Button(() => target.SetActiveLayer(EditLayerTargets.BaseLayerId))
+            {
+                text = UiText.Get("ui.timeline.layer.base"),
+                tooltip = UiText.Get("ui.timeline.layer.base.tooltip"),
+            };
+            baseButton.style.backgroundColor = target.IsBase ? s_ChipActive : new StyleColor(StyleKeyword.Null);
+            m_LayerBar.Add(baseButton);
+
+            foreach (var info in target.Layers)
+            {
+                var layer = info;
+                var group = new VisualElement();
+                group.style.flexDirection = FlexDirection.Row;
+                group.style.marginLeft = 6;
+                var chip = new Button(() => target.SetActiveLayer(layer.Id)) { tooltip = UiText.Get("ui.timeline.layer.chip.tooltip") };
+                bool active = target.ActiveLayerId == layer.Id;
+                chip.style.backgroundColor = active ? s_ChipActive : new StyleColor(StyleKeyword.Null);
+                chip.style.opacity = layer.Effective ? 1f : 0.55f;
+                m_LayerButtons[layer.Id] = chip;
+                group.Add(chip);
+                var mute = new Button(() => m_Context.Run(target.SetMuted(layer.Id, !layer.Muted)))
+                {
+                    text = UiText.Get("ui.timeline.layer.mute"),
+                    tooltip = UiText.Get("ui.timeline.layer.mute.tooltip"),
+                };
+                mute.style.backgroundColor = layer.Muted ? s_ChipOn : new StyleColor(StyleKeyword.Null);
+                group.Add(mute);
+                var solo = new Button(() => m_Context.Run(target.SetSolo(layer.Id, !layer.Solo)))
+                {
+                    text = UiText.Get("ui.timeline.layer.solo"),
+                    tooltip = UiText.Get("ui.timeline.layer.solo.tooltip"),
+                };
+                solo.style.backgroundColor = layer.Solo ? s_ChipOn : new StyleColor(StyleKeyword.Null);
+                group.Add(solo);
+                m_LayerBar.Add(group);
+            }
+
+            if (target.IsBase) return;
+            EditLayerInfo activeInfo = null;
+            foreach (var l in target.Layers) if (l.Id == target.ActiveLayerId) activeInfo = l;
+            if (activeInfo == null) return;
+            int activeId = activeInfo.Id;
+            var weightLabel = new Label(UiText.Get("ui.timeline.layer.weight")) { tooltip = UiText.Get("ui.timeline.layer.weight.tooltip") };
+            weightLabel.style.marginLeft = 10;
+            weightLabel.style.marginRight = 4;
+            m_LayerBar.Add(weightLabel);
+            m_LayerWeight = new Slider(0f, 1f) { tooltip = UiText.Get("ui.timeline.layer.weight.tooltip") };
+            m_LayerWeight.style.width = 110;
+            m_LayerWeight.SetEnabled(!activeInfo.HasWeightCurve);
+            m_LayerWeight.RegisterCallback<PointerDownEvent>(_ => m_LayerWeightInteraction = "tl-weight:" + activeId + ":" + Guid.NewGuid().ToString("N"), TrickleDown.TrickleDown);
+            m_LayerWeight.RegisterValueChangedCallback(e =>
+            {
+                string interaction = m_LayerWeightInteraction ?? ("tl-weight:" + activeId);
+                if (m_Context.Run(target.SetWeight(activeId, e.newValue, interaction))) m_Context.RequestSample();
+            });
+            m_LayerBar.Add(m_LayerWeight);
+            var key = new Button(() =>
+            {
+                var values = new ChannelValues();
+                values.Set(EditLayerTargets.WeightChannel, target.GetWeightAt(activeId, m_Context.CurrentTime));
+                if (m_Context.Run(target.SetKeys(values, m_Context.CurrentTime))) m_Context.RequestSample();
+            })
+            {
+                text = UiText.Get("ui.timeline.layer.weightKey"),
+                tooltip = UiText.Get("ui.timeline.layer.weightKey.tooltip"),
+            };
+            m_LayerBar.Add(key);
+            if (activeInfo.HasWeightCurve)
+            {
+                var clear = new Button(() =>
+                {
+                    if (m_Context.Run(target.SetCurve(EditLayerTargets.WeightChannel, new Curve()))) m_Context.RequestSample();
+                })
+                {
+                    text = UiText.Get("ui.timeline.layer.weightClear"),
+                    tooltip = UiText.Get("ui.timeline.layer.weightClear.tooltip"),
+                };
+                m_LayerBar.Add(clear);
+            }
+            if (activeInfo.Additive || activeInfo.Weight < 1f || activeInfo.HasWeightCurve)
+            {
+                var note = new Label(UiText.Format("ui.timeline.layer.note", activeInfo.Name));
+                note.style.marginLeft = 8;
+                note.style.opacity = 0.7f;
+                note.style.fontSize = 10;
+                note.style.whiteSpace = WhiteSpace.Normal;
+                m_LayerBar.Add(note);
+            }
+        }
+
+        private void UpdateLayerBarValues(IEditLayerTarget target)
+        {
+            foreach (var l in target.Layers)
+            {
+                if (!m_LayerButtons.TryGetValue(l.Id, out var chip)) continue;
+                chip.text = l.HasWeightCurve ? l.Name + " ~" : l.Weight < 1f ? l.Name + " " + l.Weight.ToString("0.##") : l.Name;
+            }
+            if (m_LayerWeight != null)
+            {
+                float w = target.GetWeightAt(target.ActiveLayerId, m_Context.CurrentTime);
+                if (!Mathf.Approximately(m_LayerWeight.value, w)) m_LayerWeight.SetValueWithoutNotify(w);
+            }
         }
 
         private void RepaintStrips()
@@ -393,7 +577,7 @@ namespace Dennokoworks.DenAni.Editor.UI.Window
             var session = m_Context.Session;
             if (session == null || session.Viewport.Selection.Keys.Count == 0) return;
             var keys = new List<KeyRef>(session.Viewport.Selection.Keys);
-            if (m_Context.Run(KeyOperations.Delete(session.Document, keys))) session.Viewport.Selection.ClearKeys();
+            if (m_Context.RunEdit(KeyOperations.Delete(m_Context.EditDocument, keys))) session.Viewport.Selection.ClearKeys();
         }
 
         private void OnWheel(WheelEvent e)
@@ -413,12 +597,27 @@ namespace Dennokoworks.DenAni.Editor.UI.Window
 
         // ---------------- 右クリックのメニュー ----------------
 
+        private int DefaultCount(string titleKey)
+        {
+            if (titleKey == "ui.keys.duplicate.prompt") return KeyEditCommands.DefaultDuplicateOffset(m_Context);
+            if (titleKey == "ui.keys.repeat.prompt") return 2;
+            return 5;
+        }
+
+        /// <summary>複製のずらし量を尋ねてから複製する（Ctrl+D、メニュー）。</summary>
+        public void RequestDuplicate()
+        {
+            if (KeyEditCommands.SelectedCount(m_Context) == 0) return;
+            m_Prompt.ShowInt(UiText.Get("ui.keys.duplicate.prompt"), DefaultCount("ui.keys.duplicate.prompt"), 1,
+                v => KeyEditCommands.DuplicateSelected(m_Context, v));
+        }
+
         private void PopulateMenu(ContextualMenuPopulateEvent e, float localX)
         {
             if (m_Context.Session == null) return;
             int frame = m_Scale.XToNearestFrame(localX);
             var items = TimelineMenu.Build(m_Context, frame,
-                (titleKey, run) => m_Prompt.ShowInt(UiText.Format(titleKey, frame), 5, 1, run),
+                (titleKey, run) => m_Prompt.ShowInt(UiText.Format(titleKey, frame), DefaultCount(titleKey), 1, run),
                 (titleKey, run) => m_Prompt.ShowFloat(UiText.Get(titleKey), 2f, run));
             foreach (var item in items)
             {
@@ -431,6 +630,53 @@ namespace Dennokoworks.DenAni.Editor.UI.Window
                 e.menu.AppendAction(it.Label, _ => it.Invoke(), _ => it.Enabled ? DropdownMenuAction.Status.Normal : DropdownMenuAction.Status.Disabled);
             }
             e.StopPropagation();
+        }
+
+        // ---------------- 矩形選択（IM2） ----------------
+
+        private void DrawMarquee(MeshGenerationContext mgc)
+        {
+            if (!m_MarqueeVisible || m_MarqueeRect.width <= 0f) return;
+            var p = mgc.painter2D;
+            FillRect(p, m_MarqueeRect, UiColors.WithAlpha(UiColors.Accent, 0.18f));
+            p.strokeColor = UiColors.Accent;
+            p.lineWidth = 1f;
+            p.BeginPath();
+            p.MoveTo(new Vector2(m_MarqueeRect.xMin, m_MarqueeRect.yMin));
+            p.LineTo(new Vector2(m_MarqueeRect.xMax, m_MarqueeRect.yMin));
+            p.LineTo(new Vector2(m_MarqueeRect.xMax, m_MarqueeRect.yMax));
+            p.LineTo(new Vector2(m_MarqueeRect.xMin, m_MarqueeRect.yMax));
+            p.ClosePath();
+            p.Stroke();
+        }
+
+        /// <summary>リストの中身（スクロールで動く）の座標。</summary>
+        private VisualElement ListContent => m_List.Q<ScrollView>()?.contentContainer;
+
+        /// <summary>矩形選択を更新する。from / to は strip の座標。選択はドラッグ中も更新する。</summary>
+        internal void UpdateMarquee(VisualElement strip, Vector2 from, Vector2 to, IReadOnlyList<KeyRef> baseSelection, int mode)
+        {
+            var session = m_Context.Session;
+            if (session == null) return;
+            var content = ListContent ?? m_List;
+            var c0 = strip.ChangeCoordinatesTo(content, from);
+            var c1 = strip.ChangeCoordinatesTo(content, to);
+            var h0 = strip.ChangeCoordinatesTo(m_ListHost, from);
+            var h1 = strip.ChangeCoordinatesTo(m_ListHost, to);
+            m_MarqueeRect = Rect.MinMaxRect(Mathf.Min(h0.x, h1.x), Mathf.Min(h0.y, h1.y), Mathf.Max(h0.x, h1.x), Mathf.Max(h0.y, h1.y));
+            m_MarqueeVisible = true;
+            m_MarqueeOverlay.MarkDirtyRepaint();
+            int r0 = Mathf.FloorToInt(Mathf.Min(c0.y, c1.y) / RowHeight);
+            int r1 = Mathf.FloorToInt(Mathf.Max(c0.y, c1.y) / RowHeight);
+            var inside = new List<KeyRef>();
+            DopeSheetMath.KeysInRect(m_Context.EditDocument, m_Items, r0, r1, m_Scale.XToFrame(Mathf.Min(from.x, to.x)), m_Scale.XToFrame(Mathf.Max(from.x, to.x)), inside);
+            session.Viewport.Selection.SetKeys(DopeSheetMath.Combine(baseSelection, inside, mode));
+        }
+
+        internal void EndMarquee()
+        {
+            m_MarqueeVisible = false;
+            m_MarqueeOverlay.MarkDirtyRepaint();
         }
 
         // ---------------- キーのドラッグ ----------------
@@ -467,7 +713,7 @@ namespace Dennokoworks.DenAni.Editor.UI.Window
                 RepaintStrips();
                 return;
             }
-            var doc = session.Document;
+            var doc = m_Context.EditDocument;
             if (row != null && row.Kind != TrackRowKind.Track
                 && TimelineCommands.IsWholeColumnSelected(doc, row.Members, time, session.Viewport.Selection))
             {
@@ -527,6 +773,10 @@ namespace Dennokoworks.DenAni.Editor.UI.Window
             private readonly List<KeyRef> m_Tmp = new List<KeyRef>();
             private bool m_PointerDown;
             private float m_DownX;
+            private bool m_MarqueeActive, m_MarqueeMoved;
+            private int m_MarqueeMode;
+            private Vector2 m_MarqueeDown;
+            private List<KeyRef> m_MarqueeBase;
 
             public KeyStrip(TimelineView owner)
             {
@@ -537,7 +787,11 @@ namespace Dennokoworks.DenAni.Editor.UI.Window
                 RegisterCallback<PointerDownEvent>(OnPointerDown);
                 RegisterCallback<PointerMoveEvent>(OnPointerMove);
                 RegisterCallback<PointerUpEvent>(OnPointerUp);
-                RegisterCallback<PointerCaptureOutEvent>(_ => { if (m_PointerDown) { m_PointerDown = false; m_Owner.EndKeyDrag(); } });
+                RegisterCallback<PointerCaptureOutEvent>(_ =>
+                {
+                    if (m_PointerDown) { m_PointerDown = false; m_Owner.EndKeyDrag(); }
+                    if (m_MarqueeActive) { m_MarqueeActive = false; m_Owner.EndMarquee(); }
+                });
             }
 
             public TrackRow Row { get; set; }
@@ -545,7 +799,7 @@ namespace Dennokoworks.DenAni.Editor.UI.Window
             private void Draw(MeshGenerationContext mgc)
             {
                 var ctx = m_Owner.m_Context;
-                var doc = ctx.Document;
+                var doc = ctx.EditDocument;
                 var rect = contentRect;
                 if (doc == null || rect.width <= 0f) return;
                 var p = mgc.painter2D;
@@ -565,6 +819,10 @@ namespace Dennokoworks.DenAni.Editor.UI.Window
                     float radius = Row.Kind == TrackRowKind.Summary ? 5.5f : 4.5f;
                     foreach (float t in m_Times)
                     {
+                        // 表示範囲の外のキーは選択の判定もしない（ドラッグ中の移動量を含めて範囲の外なら飛ばす。IM10）
+                        float baseX = scale.FrameToX((float)FrameMath.TimeToFrame(t, fps));
+                        float shiftedX = baseX + delta * scale.PixelsPerFrame;
+                        if ((baseX < -6f || baseX > rect.width + 6f) && (shiftedX < -6f || shiftedX > rect.width + 6f)) continue;
                         m_Tmp.Clear();
                         CollectKeysAt(doc, Row.Members, t, Curve.DefaultTimeTolerance, m_Tmp);
                         bool selected = m_Tmp.Count > 0;
@@ -595,7 +853,7 @@ namespace Dennokoworks.DenAni.Editor.UI.Window
                 var session = ctx.Session;
                 if (session == null) return;
                 m_Owner.Focus();
-                var doc = session.Document;
+                var doc = ctx.EditDocument;
                 float fps = doc.FrameRate;
                 var scale = m_Owner.m_Scale;
                 CollectKeyTimes(doc, Row, m_Times);
@@ -610,9 +868,20 @@ namespace Dennokoworks.DenAni.Editor.UI.Window
                 bool additive = e.shiftKey || e.actionKey;
                 if (float.IsNaN(hitTime))
                 {
-                    if (!additive) sel.ClearKeys();
-                    m_Owner.SelectRow(Row, additive);
-                    m_Owner.SetFrameFromX(e.localPosition.x);
+                    // 空き地: クリックならフレームの移動と行の選択、ドラッグなら矩形選択（Shift で追加、Ctrl で反転）
+                    m_MarqueeMode = e.shiftKey ? 1 : (e.actionKey || e.ctrlKey) ? 2 : 0;
+                    m_MarqueeBase = new List<KeyRef>(sel.Keys);
+                    m_MarqueeDown = e.localPosition;
+                    m_MarqueeMoved = false;
+                    m_MarqueeActive = true;
+                    if (!additive)
+                    {
+                        sel.ClearKeys();
+                        m_Owner.SelectRow(Row, false);
+                        m_Owner.SetFrameFromX(e.localPosition.x);
+                    }
+                    this.CapturePointer(e.pointerId);
+                    e.StopPropagation();
                     return;
                 }
                 var keys = new List<KeyRef>();
@@ -636,6 +905,12 @@ namespace Dennokoworks.DenAni.Editor.UI.Window
 
             private void OnPointerMove(PointerMoveEvent e)
             {
+                if (m_MarqueeActive && this.HasPointerCapture(e.pointerId))
+                {
+                    if (!m_MarqueeMoved && Vector2.Distance(e.localPosition, m_MarqueeDown) >= 4f) m_MarqueeMoved = true;
+                    if (m_MarqueeMoved) m_Owner.UpdateMarquee(this, m_MarqueeDown, e.localPosition, m_MarqueeBase, m_MarqueeMode);
+                    return;
+                }
                 if (!m_PointerDown || !this.HasPointerCapture(e.pointerId)) return;
                 int delta = Mathf.RoundToInt((e.localPosition.x - m_DownX) / m_Owner.m_Scale.PixelsPerFrame);
                 m_Owner.UpdateKeyDrag(delta);
@@ -643,6 +918,19 @@ namespace Dennokoworks.DenAni.Editor.UI.Window
 
             private void OnPointerUp(PointerUpEvent e)
             {
+                if (m_MarqueeActive)
+                {
+                    m_MarqueeActive = false;
+                    if (this.HasPointerCapture(e.pointerId)) this.ReleasePointer(e.pointerId);
+                    m_Owner.EndMarquee();
+                    if (!m_MarqueeMoved && m_MarqueeMode != 0 && Row != null)
+                    {
+                        m_Owner.SelectRow(Row, true);
+                        m_Owner.SetFrameFromX(e.localPosition.x);
+                    }
+                    m_MarqueeBase = null;
+                    return;
+                }
                 if (!m_PointerDown) return;
                 m_PointerDown = false;
                 if (this.HasPointerCapture(e.pointerId)) this.ReleasePointer(e.pointerId);
@@ -684,7 +972,7 @@ namespace Dennokoworks.DenAni.Editor.UI.Window
                 var session = m_Owner.m_Context.Session;
                 start = end = 0;
                 if (session == null) return false;
-                return TimelineCommands.TryGetSelectedKeyRange(session.Document, session.Viewport.Selection, out start, out end);
+                return TimelineCommands.TryGetSelectedKeyRange(m_Owner.m_Context.EditDocument, session.Viewport.Selection, out start, out end);
             }
 
             private void OnPointerDown(PointerDownEvent e)
@@ -745,10 +1033,32 @@ namespace Dennokoworks.DenAni.Editor.UI.Window
                 MarkDirtyRepaint();
             }
 
+            // 直前にラベルを作った入力（時刻だけが変わったときは作り直さない。IM10）
+            private bool m_LabelKeyValid;
+            private float m_LabelFirst, m_LabelPpf, m_LabelWidth;
+            private long m_LabelRevision;
+            private int m_LabelSelHash;
+            private int m_LabelLayer;
+
             public void UpdateLabels()
             {
                 var scale = m_Owner.m_Scale;
                 float width = contentRect.width;
+                var sess = m_Owner.m_Context.Session;
+                long rev = sess?.Document != null ? sess.Document.Revision : -1;
+                int layer = LayerEditView.CacheSalt(sess);
+                int selHash = 17;
+                if (sess != null)
+                {
+                    var selTracks = sess.Viewport.Selection.Tracks;
+                    selHash = selTracks.Count;
+                    for (int i = 0; i < selTracks.Count; i++) selHash = selHash * 31 + selTracks[i].GetHashCode();
+                }
+                if (m_LabelKeyValid && m_LabelFirst == scale.FirstFrame && m_LabelPpf == scale.PixelsPerFrame &&
+                    m_LabelWidth == width && m_LabelRevision == rev && m_LabelSelHash == selHash && m_LabelLayer == layer) return;
+                m_LabelKeyValid = true;
+                m_LabelFirst = scale.FirstFrame; m_LabelPpf = scale.PixelsPerFrame; m_LabelWidth = width;
+                m_LabelRevision = rev; m_LabelSelHash = selHash; m_LabelLayer = layer;
                 int step = scale.TickStep();
                 int first = Mathf.Max(0, Mathf.FloorToInt(scale.FirstFrame / step) * step);
                 int n = 0;
@@ -770,7 +1080,7 @@ namespace Dennokoworks.DenAni.Editor.UI.Window
                 if (session != null && !float.IsNaN(width) && width > 0f)
                 {
                     var sel = session.Viewport.Selection;
-                    KeyNavigation.CollectKeyFrames(session.Document, sel.Tracks.Count > 0 ? sel.Tracks : null, m_Frames);
+                    KeyNavigation.CollectKeyFrames(m_Owner.m_Context.EditDocument, sel.Tracks.Count > 0 ? sel.Tracks : null, m_Frames);
                     foreach (var (a, b) in RulerIntervals.Compute(m_Frames, scale.PixelsPerFrame))
                     {
                         float x = scale.FrameToX((a + b) * 0.5f);
@@ -1000,6 +1310,34 @@ namespace Dennokoworks.DenAni.Editor.UI.Window
         public const string PrevKeyKey = "ui.timeline.prevKey";
         public const string NextKeyKey = "ui.timeline.nextKey";
         public const string ScaleKey = "ui.timeline.scaleSelection";
+        public const string ScalePlayheadKey = "ui.timeline.scalePlayhead";
+        public const string CopyKey = "ui.keys.copy";
+        public const string PasteKey = "ui.keys.paste";
+        public const string DuplicateKey = "ui.keys.duplicate";
+        public const string SnapKey = "ui.keys.snap";
+        public const string ReverseKey = "ui.keys.reverse";
+        public const string RepeatKey = "ui.keys.repeat";
+
+        public const string EaseKey = "ui.ease.menu";
+
+        private static void AddEaseItems(List<TimelineMenuItem> items, PanelContext context, bool enabled)
+        {
+            string root = UiText.Get(EaseKey) + "/";
+            items.Add(new TimelineMenuItem
+            {
+                Key = EaseKey + ".none", Label = root + UiTextEase.PresetName(EasePresets.IdNone), Enabled = enabled,
+                Invoke = () => KeyEditCommands.SetEaseSelected(context, KeyEase.None),
+            });
+            foreach (var preset in EasePresets.All)
+            {
+                var ease = preset.Ease;
+                items.Add(new TimelineMenuItem
+                {
+                    Key = EaseKey + "." + preset.Id, Label = root + UiTextEase.PresetName(preset.Id), Enabled = enabled,
+                    Invoke = () => KeyEditCommands.SetEaseSelected(context, ease),
+                });
+            }
+        }
 
         /// <summary>frame（右クリックした位置）のメニューの項目。</summary>
         public static List<TimelineMenuItem> Build(PanelContext context, int frame,
@@ -1013,12 +1351,14 @@ namespace Dennokoworks.DenAni.Editor.UI.Window
             {
                 Key = InsertKey,
                 Label = UiText.Format(InsertKey, frame),
+                Enabled = !context.IsEditingLayer,
                 Invoke = () => askCount(InsertKey + ".prompt", n => TimelineCommands.InsertFrames(context, frame, n)),
             });
             items.Add(new TimelineMenuItem
             {
                 Key = DeleteKey,
                 Label = UiText.Format(DeleteKey, frame),
+                Enabled = !context.IsEditingLayer,
                 Invoke = () => askCount(DeleteKey + ".prompt", n => TimelineCommands.DeleteFrames(context, frame, n)),
             });
             items.Add(new TimelineMenuItem { Separator = true });
@@ -1033,18 +1373,18 @@ namespace Dennokoworks.DenAni.Editor.UI.Window
             {
                 Key = PrevKeyKey,
                 Label = UiText.Get(PrevKeyKey),
-                Enabled = KeyNavigation.FindPreviousKeyFrame(session.Document, session.Viewport.Time.CurrentFrame, tracks).HasValue,
+                Enabled = KeyNavigation.FindPreviousKeyFrame(context.EditDocument, session.Viewport.Time.CurrentFrame, tracks).HasValue,
                 Invoke = () => TimelineCommands.JumpToKey(context, -1),
             });
             items.Add(new TimelineMenuItem
             {
                 Key = NextKeyKey,
                 Label = UiText.Get(NextKeyKey),
-                Enabled = KeyNavigation.FindNextKeyFrame(session.Document, session.Viewport.Time.CurrentFrame, tracks).HasValue,
+                Enabled = KeyNavigation.FindNextKeyFrame(context.EditDocument, session.Viewport.Time.CurrentFrame, tracks).HasValue,
                 Invoke = () => TimelineCommands.JumpToKey(context, 1),
             });
             items.Add(new TimelineMenuItem { Separator = true });
-            bool hasRange = TimelineCommands.TryGetSelectedKeyRange(session.Document, session.Viewport.Selection, out int start, out _);
+            bool hasRange = TimelineCommands.TryGetSelectedKeyRange(context.EditDocument, session.Viewport.Selection, out int start, out _);
             items.Add(new TimelineMenuItem
             {
                 Key = ScaleKey,
@@ -1052,6 +1392,36 @@ namespace Dennokoworks.DenAni.Editor.UI.Window
                 Enabled = hasRange,
                 Invoke = () => askFactor(ScaleKey + ".prompt", f => TimelineCommands.ScaleSelectedKeys(context, start, f)),
             });
+            int selected = KeyEditCommands.SelectedCount(context);
+            items.Add(new TimelineMenuItem
+            {
+                Key = ScalePlayheadKey,
+                Label = UiText.Get(ScalePlayheadKey),
+                Enabled = selected > 0,
+                Invoke = () => askFactor(ScalePlayheadKey + ".prompt", f => KeyEditCommands.ScaleAboutPlayhead(context, f)),
+            });
+            items.Add(new TimelineMenuItem { Separator = true });
+            items.Add(new TimelineMenuItem { Key = CopyKey, Label = UiText.Get(CopyKey), Enabled = selected > 0, Invoke = () => KeyEditCommands.CopySelected(context) });
+            items.Add(new TimelineMenuItem
+            {
+                Key = PasteKey, Label = UiText.Get(PasteKey), Enabled = KeyOperations.Clipboard != null,
+                Invoke = () => KeyEditCommands.PasteAtPlayhead(context),
+            });
+            items.Add(new TimelineMenuItem
+            {
+                Key = DuplicateKey, Label = UiText.Get(DuplicateKey), Enabled = selected > 0,
+                Invoke = () => askCount(DuplicateKey + ".prompt", n => KeyEditCommands.DuplicateSelected(context, n)),
+            });
+            items.Add(new TimelineMenuItem { Key = SnapKey, Label = UiText.Get(SnapKey), Enabled = selected > 0, Invoke = () => KeyEditCommands.SnapSelected(context) });
+            items.Add(new TimelineMenuItem { Key = ReverseKey, Label = UiText.Get(ReverseKey), Enabled = selected >= 2, Invoke = () => KeyEditCommands.ReverseSelected(context) });
+            items.Add(new TimelineMenuItem
+            {
+                Key = RepeatKey, Label = UiText.Get(RepeatKey), Enabled = selected >= 2,
+                Invoke = () => askCount(RepeatKey + ".prompt", n => KeyEditCommands.RepeatSelected(context, n)),
+            });
+            // 緩急（イーズ。IM3）: 選んだキーの右の区間にプリセットを付ける。メニューの階層は "/" で表す
+            items.Add(new TimelineMenuItem { Separator = true });
+            AddEaseItems(items, context, selected > 0);
             return items;
         }
     }
@@ -1068,10 +1438,40 @@ namespace Dennokoworks.DenAni.Editor.UI.Window
         {
             var session = context?.Session;
             if (session == null) return false;
+            if (context.IsEditingLayer) return KeyToLayer(context);
             var result = KeyPoseOperation.Run(session, scope);
             context.Report(result);
             context.RequestSample();
             return result.Success && result.Command != null;
+        }
+
+        /// <summary>
+        /// レイヤー編集中のキー登録（IM11）。仮ポーズがあればそれを、無ければ選んだトラックの今の値を、編集中のレイヤーの現在フレームのキーにする。
+        /// 値はレイヤー自身の値としてそのまま書く（Additive やウェイト 1 未満では合成後の見た目と一致しないので注意を通知する）。
+        /// </summary>
+        private static bool KeyToLayer(PanelContext context)
+        {
+            var session = context.Session;
+            var target = LayerEditView.TargetOf(session);
+            if (target == null || target.IsBase) return false;
+            float time = context.CurrentTime;
+            var values = new ChannelValues();
+            foreach (var kv in session.Overrides.GetEffectiveOverrides()) values.Set(kv.Key, kv.Value);
+            if (values.Count == 0)
+            {
+                var doc = context.EditDocument;
+                foreach (var id in session.Viewport.Selection.Tracks)
+                    if (doc.TryGetTrack(id, out var t) && t.Curve.Count > 0 && !EditLayerTargets.IsWeightChannel(t.Channel)) values.Set(t.Channel, t.Curve.Evaluate(time));
+            }
+            if (values.Count == 0) return false;
+            bool ok = context.Run(target.SetKeys(values, time), removePending: true);
+            if (ok)
+            {
+                foreach (var l in target.Layers)
+                    if (l.Id == target.ActiveLayerId && (l.Additive || l.Weight < 1f || l.HasWeightCurve)) context.Notify(UiText.Get("ui.timeline.layer.nonOverrideWarning"));
+            }
+            context.RequestSample();
+            return ok;
         }
 
         /// <summary>
@@ -1151,8 +1551,8 @@ namespace Dennokoworks.DenAni.Editor.UI.Window
             var tracks = KeyNavigation.ResolveTargetTracks(session.Viewport);
             int frame = session.Viewport.Time.CurrentFrame;
             var target = direction < 0
-                ? KeyNavigation.FindPreviousKeyFrame(session.Document, frame, tracks)
-                : KeyNavigation.FindNextKeyFrame(session.Document, frame, tracks);
+                ? KeyNavigation.FindPreviousKeyFrame(context.EditDocument, frame, tracks)
+                : KeyNavigation.FindNextKeyFrame(context.EditDocument, frame, tracks);
             if (!target.HasValue) return false;
             session.Viewport.Time.SetFrame(target.Value);
             return true;
@@ -1164,7 +1564,7 @@ namespace Dennokoworks.DenAni.Editor.UI.Window
             var session = context?.Session;
             if (session == null) return false;
             var tracks = KeyNavigation.ResolveTargetTracks(session.Viewport);
-            var target = KeyNavigation.FindMiddleFrame(session.Document, session.Viewport.Time.CurrentFrame, tracks);
+            var target = KeyNavigation.FindMiddleFrame(context.EditDocument, session.Viewport.Time.CurrentFrame, tracks);
             if (!target.HasValue) return false;
             session.Viewport.Time.SetFrame(target.Value);
             return true;
@@ -1174,7 +1574,7 @@ namespace Dennokoworks.DenAni.Editor.UI.Window
         public static bool InsertFrames(PanelContext context, int atFrame, int count)
         {
             var session = context?.Session;
-            if (session == null || count <= 0) return false;
+            if (session == null || count <= 0 || context.IsEditingLayer) return false;
             bool ok = context.Run(InsertFramesOperation.Build(session.Document, Mathf.Max(0, atFrame), count));
             context.RequestSample();
             return ok;
@@ -1184,7 +1584,7 @@ namespace Dennokoworks.DenAni.Editor.UI.Window
         public static bool DeleteFrames(PanelContext context, int startFrame, int count)
         {
             var session = context?.Session;
-            if (session == null || count <= 0) return false;
+            if (session == null || count <= 0 || context.IsEditingLayer) return false;
             bool ok = context.Run(DeleteFramesOperation.Build(session.Document, Mathf.Max(0, startFrame), count));
             session.Viewport.Selection.PruneMissing(session.Document);
             context.RequestSample();
@@ -1199,8 +1599,9 @@ namespace Dennokoworks.DenAni.Editor.UI.Window
         {
             var session = context?.Session;
             if (session == null) return false;
-            var doc = session.Document;
-            bool ok = context.Run(MovePoseColumnOperation.Build(doc, fromFrame, toFrame, tracks));
+            var doc = context.EditDocument;
+            bool ok = context.RunEdit(MovePoseColumnOperation.Build(doc, fromFrame, toFrame, tracks));
+            doc = context.EditDocument;
             if (ok)
             {
                 var keys = new List<KeyRef>();
@@ -1222,13 +1623,14 @@ namespace Dennokoworks.DenAni.Editor.UI.Window
             if (session == null || delta == 0) return false;
             var keys = new List<KeyRef>(session.Viewport.Selection.Keys);
             if (keys.Count == 0) return false;
-            var result = KeyOperations.Move(session.Document, keys, delta);
-            if (!context.Run(result)) return false;
-            float fps = session.Document.FrameRate;
+            var result = KeyOperations.Move(context.EditDocument, keys, delta);
+            if (!context.RunEdit(result)) return false;
+            var doc = context.EditDocument;
+            float fps = doc.FrameRate;
             var moved = new List<KeyRef>();
             foreach (var k in keys)
             {
-                if (!session.Document.TryGetTrack(k.Track, out var track)) continue;
+                if (!doc.TryGetTrack(k.Track, out var track)) continue;
                 int i = track.Curve.FindKeyIndex(k.Time + delta / fps, 0.5f / fps);
                 if (i >= 0) moved.Add(new KeyRef(k.Track, track.Curve[i].Time));
             }
@@ -1287,8 +1689,9 @@ namespace Dennokoworks.DenAni.Editor.UI.Window
             if (session == null) return false;
             var keys = new List<KeyRef>(session.Viewport.Selection.Keys);
             if (keys.Count == 0) return false;
-            var doc = session.Document;
-            if (!context.Run(KeyOperations.Scale(doc, keys, pivotFrame, factor))) return false;
+            var doc = context.EditDocument;
+            if (!context.RunEdit(KeyOperations.Scale(doc, keys, pivotFrame, factor))) return false;
+            doc = context.EditDocument;
             float fps = doc.FrameRate;
             float pivot = FrameMath.FrameToTime(pivotFrame, fps);
             var scaled = new List<KeyRef>();
