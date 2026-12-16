@@ -21,8 +21,11 @@ namespace Dennokoworks.DenAni.Editor.UI.Scene
     /// </summary>
     [Overlay(typeof(SceneView), OverlayId, "DenAni Timeline", true,
         defaultDockZone = DockZone.BottomToolbar, defaultDockPosition = DockPosition.Bottom, defaultLayout = Layout.HorizontalToolbar)]
-    public sealed class SceneTimelineHud : Overlay, ICreateHorizontalToolbar
+    public sealed class SceneTimelineHud : Overlay, ICreateHorizontalToolbar, ITransientOverlay
     {
+        /// <summary>DenAni のウィンドウを開いていないときは Scene ビューに出さない。</summary>
+        public bool visible => Window.DenAniWindow.IsOpen;
+
         public const string OverlayId = "denani-timeline";
 
         public override VisualElement CreatePanelContent() => new SceneHudView();

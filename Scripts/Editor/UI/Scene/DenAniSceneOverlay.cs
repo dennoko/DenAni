@@ -20,8 +20,11 @@ namespace Dennokoworks.DenAni.Editor.UI.Scene
     /// セッションが無いときは操作を無効にして 1 行の案内を出す。
     /// </summary>
     [Overlay(typeof(SceneView), "denani-tools", "DenAni", true)]
-    public sealed class DenAniSceneOverlay : Overlay
+    public sealed class DenAniSceneOverlay : Overlay, ITransientOverlay
     {
+        /// <summary>DenAni のウィンドウを開いていないときは Scene ビューに出さない。</summary>
+        public bool visible => Window.DenAniWindow.IsOpen;
+
         private VisualElement m_Root;
 
         public override VisualElement CreatePanelContent()

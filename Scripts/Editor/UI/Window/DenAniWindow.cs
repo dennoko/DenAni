@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using Dennokoworks.DenAni.Editor.Core.Extensibility;
 using Dennokoworks.DenAni.Editor.Core.Lifecycle;
@@ -18,7 +18,7 @@ using L10n = Dennokoworks.DenAni.Editor.Core.Localization.L10n;
 namespace Dennokoworks.DenAni.Editor.UI.Window
 {
     /// <summary>
-    /// アニメーション編集ウィンドウ（Tools/DenAni/Animation Editor。ARCHITECTURE.md §11、P1-UI-01、UI_UX_PLAN.md §4.7）。
+    /// アニメーション編集ウィンドウ（dennokoworks/DenAni。ARCHITECTURE.md §11、P1-UI-01、UI_UX_PLAN.md §4.7）。
     /// セッションが無ければ対象の選択、あれば次の構成:
     /// <list type="bullet">
     /// <item>ツールバー: [クリップ名] ●保存の状態 │ [ブロッキング | 仕上げ] [オートキー] │ ↶ ↷ │（右寄せ）[拡張の項目] [保存] [▼] [⋮]</item>
@@ -42,7 +42,6 @@ namespace Dennokoworks.DenAni.Editor.UI.Window
         public const string PanelHeaderName = "denani-panel-header";
 
         private readonly TimelineScale m_Scale = new TimelineScale();
-        private readonly KeyClipboard m_KeyClipboard = new KeyClipboard();
         private PanelContext m_Context;
         private PanelContext m_PanelContext;
         private readonly List<PanelContext> m_ExtraPanelContexts = new List<PanelContext>();
@@ -68,7 +67,7 @@ namespace Dennokoworks.DenAni.Editor.UI.Window
         [NonSerialized] private EditSession m_ShownAtDisable;
         private static bool s_Quitting;
 
-        [MenuItem("Tools/DenAni/Animation Editor")]
+        [MenuItem("dennokoworks/DenAni")]
         public static DenAniWindow Open()
         {
             var w = GetWindow<DenAniWindow>();
@@ -106,8 +105,14 @@ namespace Dennokoworks.DenAni.Editor.UI.Window
         /// <summary>タイムライン（テスト用。セッションが無ければ null）。</summary>
         public TimelineView Timeline => m_Timeline;
 
+        private static int s_OpenCount;
+
+        /// <summary>DenAni のウィンドウが開いているか（タブが裏に隠れていても開いている）。Scene ビューの UI はこの間だけ出す。</summary>
+        public static bool IsOpen => s_OpenCount > 0;
+
         private void OnEnable()
         {
+            s_OpenCount++;
             m_ShownAtDisable = null;
             titleContent = new GUIContent(UiText.Get("ui.window.title"));
             SessionHost.CurrentChanged += OnSessionChanged;
@@ -121,6 +126,8 @@ namespace Dennokoworks.DenAni.Editor.UI.Window
             SessionHost.CurrentChanged -= OnSessionChanged;
             L10n.Changed -= OnLanguageChanged;
             DisposeContexts();
+            s_OpenCount--;
+            EditorApplication.delayCall += SceneView.RepaintAll;
         }
 
         /// <summary>
@@ -235,7 +242,7 @@ namespace Dennokoworks.DenAni.Editor.UI.Window
             }
 
             m_BuiltFor = session;
-            m_Context = new PanelContext(session, runtime, Notify, m_KeyClipboard);
+            m_Context = new PanelContext(session, runtime, Notify, EditActions.KeyClipboard);
             m_Context.Changed += OnContextChanged;
             m_BuiltRuntime = runtime;
             if (runtime != null)
@@ -575,7 +582,7 @@ namespace Dennokoworks.DenAni.Editor.UI.Window
             for (int i = 0; i < panels.Count; i++)
             {
                 var provider = panels[i];
-                var context = new PanelContext(m_Context.Session, m_Context.Runtime, Notify, m_KeyClipboard);
+                var context = new PanelContext(m_Context.Session, m_Context.Runtime, Notify, EditActions.KeyClipboard);
                 if (i == 0) m_PanelContext = context;
                 else
                 {
