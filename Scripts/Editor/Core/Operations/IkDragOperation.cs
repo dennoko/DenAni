@@ -108,6 +108,9 @@ namespace Dennokoworks.DenAni.Editor.Core.Operations
         public IkBakeResult LastResult { get; private set; }
         /// <summary>確定か取り消しをしたか。</summary>
         public bool IsFinished => m_Finished;
+        /// <summary>ピン止めした関節（null なら使わない。セッションで始めると入る）。</summary>
+        public PinState Pins { get; set; }
+
         /// <summary>このドラッグの interactionId（キーのコマンドに付ける）。</summary>
         public string InteractionId => m_InteractionId;
 
@@ -133,7 +136,9 @@ namespace Dennokoworks.DenAni.Editor.Core.Operations
             if (session == null) throw new ArgumentNullException(nameof(session));
             var service = HumanoidPoseService.Get(session);
             if (service == null || service.Rig == null) return null;
-            return Begin(service.Context, session.Document, session.Overrides, session.Viewport.Time.CurrentFrame, handle, settings, session.CreateSampler());
+            var drag = Begin(service.Context, session.Document, session.Overrides, session.Viewport.Time.CurrentFrame, handle, settings, session.CreateSampler());
+            drag.Pins = session.Viewport.Pins;
+            return drag;
         }
 
         /// <summary>
@@ -146,6 +151,12 @@ namespace Dennokoworks.DenAni.Editor.Core.Operations
             if (m_Finished) throw new InvalidOperationException("The drag has already finished.");
             BuildRequest(targetPosition, targetRotation ?? StartRotation, targetRotation.HasValue);
             m_Baker.Bake(m_BasePose, m_Request, m_Solver, m_BaseWorkspace, m_Result);
+            if (Pins != null && Pins.Count > 0)
+            {
+                var pinned = JointPinOperation.Apply(m_Pose.Converter, m_Pose.Rig, m_BasePose, m_Result.Values, Pins, Manipulated());
+                m_Result.Values.Clear();
+                m_Result.Values.SetAll(pinned);
+            }
             // 前回の結果に含まれ今回は含まれないチャンネルを残さない（通知は 1 回にまとめる）
             using (m_Overrides.BeginBatch())
             {
@@ -163,6 +174,9 @@ namespace Dennokoworks.DenAni.Editor.Core.Operations
         {
             if (m_Finished) return OperationResult.Empty();
             m_Finished = true;
+            // ピンの移動も同じ Undo の単位にする
+            using var record = m_Overrides.Record(null, m_Frame);
+            JointPinOperation.Follow(m_Pose.Converter, m_Pose.Rig, m_BasePose, m_Overrides.Interaction, Pins, Manipulated());
             return InteractionCommit.Complete(m_Document, m_Overrides, m_Frame, autoKey, execute, m_InteractionId);
         }
 
@@ -179,6 +193,21 @@ namespace Dennokoworks.DenAni.Editor.Core.Operations
             if (m_Finished) return;
             m_Finished = true;
             m_Overrides.ClearInteraction();
+        }
+
+        // ハンドルで直接動かしている関節（そのピンは守らず、動かした先へ移す）
+        private PinJoint[] Manipulated()
+        {
+            switch (Handle)
+            {
+                case IkHandle.LookAt: return Array.Empty<PinJoint>();
+                case IkHandle.Hips: return new[] { PinJoint.Hips };
+                case IkHandle.LeftElbow:
+                case IkHandle.RightElbow:
+                case IkHandle.LeftKnee:
+                case IkHandle.RightKnee: return new[] { (PinJoint)((int)PinJoint.LeftElbow + (int)LimbOf(Handle)) };
+                default: return new[] { (PinJoint)(int)Handle };
+            }
         }
 
         private void BuildRequest(Vector3 position, Quaternion rotation, bool rotationDriven)
