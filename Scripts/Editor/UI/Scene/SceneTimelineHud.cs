@@ -113,6 +113,7 @@ namespace Dennokoworks.DenAni.Editor.UI.Scene
             m_PrevFrame = SmallButton("◁", () => EditActions.StepFrame(m_Session, m_Runtime, -1));
             m_Play = SmallButton("▶", () => EditActions.TogglePlay(m_Session, m_Runtime));
             m_Play.style.minWidth = 26;
+            m_Play.tooltip = SceneUiText.Get("ui.scene.hud.play.tooltip");
             m_NextFrame = SmallButton("▷", () => EditActions.StepFrame(m_Session, m_Runtime, 1));
             m_NextKey = SmallButton("◆▶", () => EditActions.JumpToKey(m_Session, m_Runtime, 1));
             m_Last = SmallButton("▶|", () => SetFrame(m_Session != null ? m_Session.Document.LengthFrames : 0));
