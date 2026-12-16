@@ -3,6 +3,7 @@ using System.IO;
 using Dennokoworks.DenAni.Editor.Core.Session;
 using Dennokoworks.DenAni.Editor.Features.PlayPreview;
 using UnityEditor;
+using Dennokoworks.DenAni.Editor.Core.Preview;
 using UnityEngine;
 
 namespace Dennokoworks.DenAni.Editor.Features.CameraWork
@@ -278,7 +279,7 @@ namespace Dennokoworks.DenAni.Editor.Features.CameraWork
             var cam = s_Camera.AddComponent<UnityEngine.Camera>();
             cam.depth = 1000f;
             cam.clearFlags = CameraClearFlags.SolidColor;
-            cam.backgroundColor = job.Transparent ? new Color(0f, 0f, 0f, 0f) : new Color(0.2f, 0.2f, 0.2f, 1f);
+            cam.backgroundColor = PreviewBackground.For(job.Transparent);
             cam.nearClipPlane = 0.01f;
             cam.farClipPlane = 1000f;
             cam.allowHDR = false;

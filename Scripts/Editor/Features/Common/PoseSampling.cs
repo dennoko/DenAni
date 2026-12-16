@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Dennokoworks.DenAni.Editor.Core.Operations;
 using Dennokoworks.DenAni.Humanoid;
 using Dennokoworks.DenAni.Humanoid.Conversion;
 using Dennokoworks.DenAni.Model.Channels;
@@ -21,16 +22,9 @@ namespace Dennokoworks.DenAni.Editor.Features.Common
         {
             var result = new ChannelValues();
             if (clip == null) return result;
-            if (channels == null)
-            {
-                foreach (var kv in clip.Curves)
-                    if (!kv.Value.IsPassthrough && kv.Value.Count > 0) result.Set(kv.Key, step ? kv.Value.EvaluateStep(time) : kv.Value.Evaluate(time));
-            }
-            else
-            {
-                foreach (var ch in channels)
-                    if (clip.TryGetCurve(ch, out var c) && !c.IsPassthrough && c.Count > 0) result.Set(ch, step ? c.EvaluateStep(time) : c.Evaluate(time));
-            }
+            var sampler = new CompiledChannelSampler(clip, step);
+            foreach (var ch in channels ?? clip.Channels)
+                if (sampler.TryEvaluate(ch, time, out float v)) result.Set(ch, v);
             return result;
         }
 
@@ -40,11 +34,11 @@ namespace Dennokoworks.DenAni.Editor.Features.Common
             var result = new ChannelValues();
             if (document == null) return result;
             HashSet<ChannelId> filter = channels != null ? new HashSet<ChannelId>(channels) : null;
+            var sampler = new DocumentChannelSampler(document);
             foreach (var t in document.Tracks)
             {
-                if (t.Passthrough || t.Curve.Count == 0) continue;
                 if (filter != null && !filter.Contains(t.Channel)) continue;
-                result.Set(t.Channel, t.Curve.Evaluate(time));
+                if (sampler.TryEvaluate(t.Channel, time, out float v)) result.Set(t.Channel, v);
             }
             return result;
         }

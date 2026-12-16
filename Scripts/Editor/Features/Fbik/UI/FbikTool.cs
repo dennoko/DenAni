@@ -9,6 +9,7 @@ using Dennokoworks.DenAni.Model.Extensions;
 using Dennokoworks.DenAni.Model.Viewport;
 using UnityEditor;
 using UnityEngine;
+using Dennokoworks.DenAni.Editor.Features.Common.UI;
 
 namespace Dennokoworks.DenAni.Editor.Features.Fbik.UI
 {
@@ -173,14 +174,14 @@ namespace Dennokoworks.DenAni.Editor.Features.Fbik.UI
                 if (!m_Valid[i] || Effectors[i] == FbikToolState.Selected) continue;
                 var pos = m_Positions[i];
                 float size = HandleUtility.GetHandleSize(pos) * 0.08f;
-                Handles.color = new Color(0.3f, 0.8f, 1f);
+                Handles.color = FeatureColors.FbikChain;
                 if (Handles.Button(pos, Quaternion.identity, size, size, Handles.SphereHandleCap)) FbikToolState.Selected = Effectors[i];
             }
 
             int sel = IndexOf(FbikToolState.Selected);
             if (sel < 0 || !m_Valid[sel]) return;
             var handlePos = controller.IsDragging ? m_DragPosition : m_Positions[sel];
-            Handles.color = new Color(1f, 0.6f, 0.1f);
+            Handles.color = FeatureColors.FbikHandle;
             Handles.SphereHandleCap(0, handlePos, Quaternion.identity, HandleUtility.GetHandleSize(handlePos) * 0.1f, EventType.Repaint);
             // ハンドルの向き（Unity のピボットの向きに従う。回転のドラッグ中は開始時の向きに固定する）
             var frame = m_RotTouched ? m_RotDisplay : Tools.pivotRotation == PivotRotation.Local ? m_Rotations[sel] : Quaternion.identity;
@@ -267,7 +268,7 @@ namespace Dennokoworks.DenAni.Editor.Features.Fbik.UI
             float floorY = (root != null ? root.transform.position.y : 0f) + contacts.FloorHeight;
             var ground = CenterOfMass.ProjectToGround(com, floorY);
             float size = HandleUtility.GetHandleSize(com) * 0.06f;
-            Handles.color = new Color(1f, 0.9f, 0.2f);
+            Handles.color = FeatureColors.FbikActive;
             Handles.SphereHandleCap(0, com, Quaternion.identity, size, EventType.Repaint);
             Handles.DrawDottedLine(com, ground, 3f);
             Handles.DrawWireDisc(ground, Vector3.up, size * 1.5f);
@@ -275,7 +276,7 @@ namespace Dennokoworks.DenAni.Editor.Features.Fbik.UI
             if (!contacts.UseBodyCapsules) return;
             m_Capsules.Clear();
             ContactSetup.GetCapsuleGizmos(controller.Solver, m_Capsules);
-            Handles.color = new Color(0.4f, 1f, 0.6f, 0.6f);
+            Handles.color = FeatureColors.FbikPinned;
             foreach (var c in m_Capsules)
             {
                 var a = tool.WorkspaceToWorld(c.A);

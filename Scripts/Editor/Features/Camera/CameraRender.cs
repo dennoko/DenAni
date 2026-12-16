@@ -67,7 +67,7 @@ namespace Dennokoworks.DenAni.Editor.Features.CameraWork
                 var cam = go.AddComponent<UnityEngine.Camera>();
                 cam.enabled = false;
                 cam.clearFlags = CameraClearFlags.SolidColor;
-                cam.backgroundColor = transparent ? new Color(0f, 0f, 0f, 0f) : new Color(0.2f, 0.2f, 0.2f, 1f);
+                cam.backgroundColor = PreviewBackground.For(transparent);
                 cam.allowHDR = false;
                 cam.allowMSAA = false;
                 cam.fieldOfView = pose.FieldOfView;

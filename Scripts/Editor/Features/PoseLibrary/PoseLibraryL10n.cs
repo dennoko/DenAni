@@ -100,6 +100,13 @@ namespace Dennokoworks.DenAni.Editor.Features.PoseLibrary
             R("features.poseLib.import.button", "取り込んで保存", "Import and Save");
             R("features.poseLib.import.button.tooltip", "クリップの指定の時刻のポーズを、選んだ部位だけ .denpose として保存します（サムネイルは付きません）", "Saves the pose of the clip at that time, only the selected parts, as a .denpose (without a thumbnail).");
 
+            // .anim の一括取り込み
+            R("features.poseLib.batch", "複数のクリップをまとめて取り込む", "Import Poses from Multiple Clips");
+            R("features.poseLib.batch.count", "Project ウィンドウで .anim かフォルダを選びます。選択中のクリップ: {0}", "Select .anim files or folders in the Project window. Selected clips: {0}");
+            R("features.poseLib.batch.button", "選択中のクリップを取り込む", "Import Selected Clips");
+            R("features.poseLib.batch.button.tooltip", "選択中の .anim（フォルダの中も含む）を、1 つずつ .denpose として保存します。名前はクリップ名です。上の「部位」と保存欄の「タグ」、取り込みの「時刻」を使います（サムネイルは付きません）", "Saves each selected .anim (including those in folders) as a .denpose named after the clip. Uses Parts above, the Tags of the save section and the import Time (without thumbnails).");
+            R("features.poseLib.batch.done", "取り込み: {0} 件（値が無く飛ばした {1} 件、失敗 {2} 件）", "Imported {0} (skipped {1} without values, {2} failed).");
+
             // クリップの区間の取り込み（IM6）
             R("features.clipImport", "クリップの区間を貼る", "Paste a Clip Range");
             R("features.clipImport.clip", "取り込み元", "Source Clip");

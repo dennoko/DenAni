@@ -35,7 +35,7 @@ namespace Dennokoworks.DenAni.Editor.Features.PoseLibrary
         /// <summary>ファイルを読んで <see cref="Prepare"/> する。読めなければ失敗の結果を result に返し、null を返す。</summary>
         public static PoseApplyPlan Prepare(EditSession session, string assetPath, PoseApplyOptions options, out OperationResult result)
         {
-            result = PoseLibraryOperations.Load(assetPath, out var file);
+            result = PoseFileIO.Load(assetPath, out var file);
             return result.Success ? Prepare(session, file, options) : null;
         }
 
@@ -109,7 +109,7 @@ namespace Dennokoworks.DenAni.Editor.Features.PoseLibrary
             if (tex == null) return false;
             try
             {
-                PoseLibraryOperations.SetThumbnail(file, tex);
+                PoseThumbnails.Set(file, tex);
                 return file.HasThumbnail;
             }
             finally
@@ -124,7 +124,7 @@ namespace Dennokoworks.DenAni.Editor.Features.PoseLibrary
             assetPath = null;
             var file = CaptureCurrent(session, name, parts, tags, withThumbnail);
             if (file == null) return OperationResult.Error(PoseLibraryOperations.NoChannelsKey);
-            return PoseLibraryOperations.SaveNew(file, out assetPath);
+            return PoseFileIO.SaveNew(file, out assetPath);
         }
     }
 }

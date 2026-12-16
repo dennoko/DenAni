@@ -13,6 +13,7 @@ using UnityEditor.UIElements;
 using UnityEngine;
 using UnityEngine.UIElements;
 using L10n = Dennokoworks.DenAni.Editor.Core.Localization.L10n;
+using Dennokoworks.DenAni.Editor.UI;
 
 namespace Dennokoworks.DenAni.Editor.Features.Layers.UI
 {
@@ -194,7 +195,7 @@ namespace Dennokoworks.DenAni.Editor.Features.Layers.UI
                 m_Id = id;
                 Root = new VisualElement();
                 Root.style.borderTopWidth = 1;
-                Root.style.borderTopColor = new Color(0f, 0f, 0f, 0.3f);
+                Root.style.borderTopColor = UiColors.Separator;
                 Root.style.paddingTop = 2;
                 Root.style.marginBottom = 4;
 
@@ -208,10 +209,10 @@ namespace Dennokoworks.DenAni.Editor.Features.Layers.UI
                 var bar = new VisualElement { tooltip = L10n.Get("features.layers.weightBar.tooltip") };
                 bar.style.height = 3;
                 bar.style.marginBottom = 2;
-                bar.style.backgroundColor = new Color(0f, 0f, 0f, 0.35f);
+                bar.style.backgroundColor = FeatureColors.LayerWeightTrack;
                 m_WeightFill = new VisualElement();
                 m_WeightFill.style.height = 3;
-                m_WeightFill.style.backgroundColor = new Color(0.35f, 0.65f, 1f, 1f);
+                m_WeightFill.style.backgroundColor = FeatureColors.LayerWeightFill;
                 bar.Add(m_WeightFill);
                 Root.Add(bar);
 
@@ -294,7 +295,7 @@ namespace Dennokoworks.DenAni.Editor.Features.Layers.UI
                 var p = layer.Properties;
                 m_Title.text = $"#{index + 1}  {p.Name}  ({layer.Tracks.Count} {L10n.Get("features.layers.tracks")})";
                 m_Status.text = L10n.Get(LayerStatus.LabelKey(status)) + $"  w={p.Weight:0.##}";
-                m_Status.style.color = status == LayerStatusKind.Active ? new Color(0.55f, 0.85f, 0.55f) : new Color(0.9f, 0.7f, 0.35f);
+                m_Status.style.color = status == LayerStatusKind.Active ? FeatureColors.LayerStatusActive : FeatureColors.LayerStatusInactive;
                 m_WeightFill.style.width = Length.Percent(p.Weight * 100f);
                 Root.style.opacity = status == LayerStatusKind.Active ? 1f : 0.6f;
                 m_Name.SetValueWithoutNotify(p.Name);

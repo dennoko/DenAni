@@ -9,6 +9,7 @@ using Dennokoworks.DenAni.Model.Document;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.Rendering;
+using Dennokoworks.DenAni.Editor.Features.Common.UI;
 
 namespace Dennokoworks.DenAni.Editor.Features.Trail.UI
 {
@@ -277,7 +278,7 @@ namespace Dennokoworks.DenAni.Editor.Features.Trail.UI
                 {
                     Handles.color = UiColors.Keyed;
                     Handles.DrawSolidDisc(p, normal, size * 0.03f);
-                    Handles.color = new Color(0f, 0f, 0f, 0.8f);
+                    Handles.color = FeatureColors.TrailKeyOutline;
                     Handles.DrawWireDisc(p, normal, size * 0.03f, 1.5f);
                 }
                 else if (dots)

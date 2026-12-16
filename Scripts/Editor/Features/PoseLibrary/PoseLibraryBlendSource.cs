@@ -15,7 +15,7 @@ namespace Dennokoworks.DenAni.Editor.Features.PoseLibrary
 {
     /// <summary>
     /// ポーズ集（IM5）のポーズを、ポーズブレンド（IM11。<see cref="IPoseBlendSource"/>）の入力元にする。
-    /// 一覧は <see cref="PoseLibraryOperations.Scan"/>、値はアバターに合わせた <see cref="PoseLibraryApply.Prepare(EditSession, DenPoseFile, PoseApplyOptions)"/> の
+    /// 一覧は <see cref="PoseFileIO.Scan"/>、値はアバターに合わせた <see cref="PoseLibraryApply.Prepare(EditSession, DenPoseFile, PoseApplyOptions)"/> の
     /// <see cref="PoseApplyPlan.Values"/>。実装のインスタンスは共有で、状態（選んだポーズ、反転）は入力欄が持つ。
     /// </summary>
     [DenAniExtension("features.poseBlend.poseLibrary", Order = 0)]
@@ -62,7 +62,7 @@ namespace Dennokoworks.DenAni.Editor.Features.PoseLibrary
             private void Reload()
             {
                 string folder = DenAniProjectSettings.NormalizePoseFolder(DenAniProjectSettings.instance.PoseLibraryFolder);
-                m_Entries = PoseLibraryOperations.Scan(folder);
+                m_Entries = PoseFileIO.Scan(folder);
                 var names = new List<string>();
                 foreach (var e in m_Entries) names.Add(e.DisplayName);
                 m_Pose.choices = names;
@@ -78,7 +78,7 @@ namespace Dennokoworks.DenAni.Editor.Features.PoseLibrary
                 if (session == null) { errorKey = "layers.poseBlend.noSession"; return false; }
                 int index = m_Pose.index;
                 if (index < 0 || index >= m_Entries.Count) { errorKey = "features.poseBlend.poseLibrary.none"; return false; }
-                var load = PoseLibraryOperations.Load(m_Entries[index].AssetPath, out var file);
+                var load = PoseFileIO.Load(m_Entries[index].AssetPath, out var file);
                 if (!load.Success) { errorKey = load.ErrorKey; return false; }
                 var plan = PoseLibraryApply.Prepare(session, file, new PoseApplyOptions { Parts = PoseParts.All, Mirror = m_Mirror.value });
                 if (plan == null || plan.Values.Count == 0) { errorKey = PoseLibraryApply.NothingToApplyKey; return false; }

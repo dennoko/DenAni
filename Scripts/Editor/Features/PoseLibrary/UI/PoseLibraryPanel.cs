@@ -74,11 +74,12 @@ namespace Dennokoworks.DenAni.Editor.Features.PoseLibrary.UI
             root.Add(BuildSave(context, () => RefreshAll()));
             root.Add(libraryBox);
             root.Add(BuildImport(context, () => RefreshAll()));
+            root.Add(BuildBatchImport(context, () => RefreshAll()));
             root.Add(BuildClipImport(context));
 
             void Reload()
             {
-                entries = PoseLibraryOperations.Scan(DenAniProjectSettings.NormalizePoseFolder(DenAniProjectSettings.instance.PoseLibraryFolder));
+                entries = PoseFileIO.Scan(DenAniProjectSettings.NormalizePoseFolder(DenAniProjectSettings.instance.PoseLibraryFolder));
             }
 
             void RefreshAll()
@@ -212,11 +213,11 @@ namespace Dennokoworks.DenAni.Editor.Features.PoseLibrary.UI
             card.style.marginBottom = 4;
             card.style.paddingLeft = card.style.paddingRight = card.style.paddingTop = card.style.paddingBottom = 2;
             card.style.borderTopWidth = card.style.borderBottomWidth = card.style.borderLeftWidth = card.style.borderRightWidth = 1;
-            var border = entry.AssetPath == PoseLibraryUiState.SelectedPath ? new Color(0.35f, 0.65f, 1f, 1f) : new Color(1f, 1f, 1f, 0.15f);
+            var border = entry.AssetPath == PoseLibraryUiState.SelectedPath ? FeatureColors.PoseCardSelected : FeatureColors.PoseCardBorder;
             card.style.borderTopColor = card.style.borderBottomColor = card.style.borderLeftColor = card.style.borderRightColor = border;
             card.tooltip = L10n.Format("features.poseLib.card.tooltip", entry.DisplayName);
 
-            var tex = PoseLibraryOperations.CreateThumbnailTexture(entry.File);
+            var tex = PoseThumbnails.CreateTexture(entry.File);
             VisualElement picture;
             if (tex != null)
             {
@@ -232,7 +233,7 @@ namespace Dennokoworks.DenAni.Editor.Features.PoseLibrary.UI
             }
             picture.style.width = CardSize;
             picture.style.height = CardSize;
-            picture.style.backgroundColor = new Color(0f, 0f, 0f, 0.2f);
+            picture.style.backgroundColor = FeatureColors.PoseCardImage;
             card.Add(picture);
 
             var title = new Label((entry.File.favorite ? "★ " : string.Empty) + entry.DisplayName);
@@ -257,7 +258,7 @@ namespace Dennokoworks.DenAni.Editor.Features.PoseLibrary.UI
                 evt.menu.AppendSeparator();
                 evt.menu.AppendAction(L10n.Get("features.poseLib.menu.favorite"), _ =>
                 {
-                    PoseLibraryOperations.UpdateMetadata(entry.AssetPath, f => f.favorite = !f.favorite);
+                    PoseFileIO.UpdateMetadata(entry.AssetPath, f => f.favorite = !f.favorite);
                     onLibraryChanged?.Invoke();
                 });
                 evt.menu.AppendAction(L10n.Get("features.poseLib.menu.ping"), _ =>
@@ -272,7 +273,7 @@ namespace Dennokoworks.DenAni.Editor.Features.PoseLibrary.UI
 
         private static void ApplyEntry(PanelContext context, PoseLibraryEntry entry, bool mirror, bool asKeys)
         {
-            var load = PoseLibraryOperations.Load(entry.AssetPath, out var file);
+            var load = PoseFileIO.Load(entry.AssetPath, out var file);
             if (!load.Success) { context.Report(load); return; }
             var options = new PoseApplyOptions { Parts = PoseLibraryUiState.Parts, Mirror = mirror };
             var result = PoseLibraryApply.Apply(context.Session, file, options, PoseLibraryUiState.Strength / 100f, asKeys);
@@ -285,7 +286,7 @@ namespace Dennokoworks.DenAni.Editor.Features.PoseLibrary.UI
         {
             if (!EditorUtility.DisplayDialog(L10n.Get("features.poseLib.menu.delete"), L10n.Format("features.poseLib.delete.confirm", entry.DisplayName),
                     L10n.Get("dialog.ok"), L10n.Get("dialog.cancel"))) return;
-            PoseLibraryOperations.Delete(entry.AssetPath);
+            PoseFileIO.Delete(entry.AssetPath);
             if (PoseLibraryUiState.SelectedPath == entry.AssetPath) PoseLibraryUiState.SelectedPath = null;
             onLibraryChanged?.Invoke();
         }
@@ -316,7 +317,7 @@ namespace Dennokoworks.DenAni.Editor.Features.PoseLibrary.UI
             detail.Add(FeatureUi.Row(
                 FeatureUi.Button("features.poseLib.detail.update", () =>
                 {
-                    var r = PoseLibraryOperations.UpdateMetadata(selected.AssetPath, f =>
+                    var r = PoseFileIO.UpdateMetadata(selected.AssetPath, f =>
                     {
                         f.name = name.value;
                         f.tags = PoseLibraryOperations.ParseTags(tags.value);
@@ -343,12 +344,61 @@ namespace Dennokoworks.DenAni.Editor.Features.PoseLibrary.UI
                     context.Session.Avatar != null && context.Session.Avatar.IsAlive ? context.Session.Avatar.Root : null);
                 if (file == null) { context.Report(OperationResult.Error(PoseLibraryOperations.ClipNoValuesKey)); return; }
                 foreach (var t in PoseLibraryOperations.ParseTags(PoseLibraryUiState.SaveTags)) PoseLibraryOperations.AddTag(file, t);
-                var r = PoseLibraryOperations.SaveNew(file, out string path);
+                var r = PoseFileIO.SaveNew(file, out string path);
                 if (r.Success) context.Notify(L10n.Format("features.poseLib.saved", path));
                 else context.Report(r);
                 if (r.Success) onSaved?.Invoke();
             }));
             return box;
+        }
+
+        // ---------------- .anim の一括取り込み ----------------
+
+        private static VisualElement BuildBatchImport(PanelContext context, Action onSaved)
+        {
+            var box = new Foldout { text = L10n.Get("features.poseLib.batch"), value = false };
+            var count = new Label();
+            count.style.opacity = 0.75f;
+            count.style.whiteSpace = WhiteSpace.Normal;
+            var button = FeatureUi.Button("features.poseLib.batch.button", () =>
+            {
+                var result = ImportSelected(context);
+                if (result == null) return;
+                context.Notify(L10n.Format("features.poseLib.batch.done", result.Saved.Count, result.Empty.Count, result.Failed.Count));
+                if (result.Saved.Count > 0) onSaved?.Invoke();
+            });
+            void UpdateCount()
+            {
+                int n = PoseBatchImport.SelectedClips().Length;
+                count.text = L10n.Format("features.poseLib.batch.count", n);
+                button.SetEnabled(n > 0);
+            }
+            box.Add(count);
+            box.Add(button);
+            Selection.selectionChanged += UpdateCount;
+            context.RegisterCleanup(() => Selection.selectionChanged -= UpdateCount);
+            UpdateCount();
+            return box;
+        }
+
+        /// <summary>選択中のクリップを、上の「部位」「タグ」「時刻」の指定で取り込む。何も選んでいなければ null。</summary>
+        private static PoseBatchImportResult ImportSelected(PanelContext context)
+        {
+            var clips = PoseBatchImport.SelectedClips();
+            if (clips.Length == 0) return null;
+            var avatar = context.Session.Avatar;
+            try
+            {
+                AssetDatabase.StartAssetEditing();
+                return PoseBatchImport.Run(clips, PoseLibraryUiState.ImportTime, PoseLibraryUiState.Parts,
+                    PoseLibraryOperations.ParseTags(PoseLibraryUiState.SaveTags), avatar != null && avatar.IsAlive ? avatar.Root : null,
+                    (i, total, name) => !EditorUtility.DisplayCancelableProgressBar(L10n.Get("features.poseLib.batch"), name, (float)i / total));
+            }
+            finally
+            {
+                AssetDatabase.StopAssetEditing();
+                EditorUtility.ClearProgressBar();
+            }
         }
 
         // ---------------- クリップの区間（IM6） ----------------

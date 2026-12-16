@@ -4,7 +4,9 @@ using Dennokoworks.DenAni.Editor.Core.Session;
 using Dennokoworks.DenAni.Editor.UI.Extensibility;
 using Dennokoworks.DenAni.Model.Extensions;
 using UnityEditor;
+using Dennokoworks.DenAni.Editor.Core.Preview;
 using UnityEngine;
+using Dennokoworks.DenAni.Editor.Features.Common.UI;
 
 namespace Dennokoworks.DenAni.Editor.Features.CameraWork
 {
@@ -110,7 +112,7 @@ namespace Dennokoworks.DenAni.Editor.Features.CameraWork
                 s_Camera = s_Object.AddComponent<UnityEngine.Camera>();
                 s_Camera.depth = 1000f;
                 s_Camera.clearFlags = CameraClearFlags.SolidColor;
-                s_Camera.backgroundColor = new Color(0.2f, 0.2f, 0.2f, 1f);
+                s_Camera.backgroundColor = PreviewBackground.DefaultColor;
                 s_Camera.nearClipPlane = 0.01f;
                 s_Camera.farClipPlane = 1000f;
             }
@@ -131,7 +133,6 @@ namespace Dennokoworks.DenAni.Editor.Features.CameraWork
     public sealed class CameraRigOverlay : ISceneOverlay
     {
         public const string OverlayId = "denani.scene.cameraRig";
-        private static readonly Color s_Color = new Color(0.4f, 0.85f, 1f, 1f);
 
         public string Id => OverlayId;
         public int Order => 60;
@@ -151,7 +152,7 @@ namespace Dennokoworks.DenAni.Editor.Features.CameraWork
                 float start = rig.StartTime, end = rig.EndTime;
                 if (end > start)
                 {
-                    Handles.color = new Color(s_Color.r, s_Color.g, s_Color.b, 0.5f);
+                    Handles.color = new Color(FeatureColors.CameraGizmo.r, FeatureColors.CameraGizmo.g, FeatureColors.CameraGizmo.b, 0.5f);
                     const int steps = 48;
                     Vector3 prev = default;
                     for (int i = 0; i <= steps; i++)
@@ -165,12 +166,12 @@ namespace Dennokoworks.DenAni.Editor.Features.CameraWork
                 foreach (var kt in rig.KeyTimes)
                 {
                     rig.TryEvaluate(kt, out var kp);
-                    Handles.color = s_Color;
+                    Handles.color = FeatureColors.CameraGizmo;
                     Handles.SphereHandleCap(0, kp.Position, Quaternion.identity, HandleUtility.GetHandleSize(kp.Position) * 0.06f, EventType.Repaint);
                 }
 
                 // 今のカメラ: 錐台と注視点への線
-                Handles.color = s_Color;
+                Handles.color = FeatureColors.CameraGizmo;
                 var rot = pose.Rotation;
                 var origin = pose.Position;
                 float d = Mathf.Min(0.4f, pose.Distance * 0.5f);
