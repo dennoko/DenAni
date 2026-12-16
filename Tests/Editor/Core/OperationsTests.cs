@@ -287,15 +287,11 @@ namespace Dennokoworks.DenAni.Tests.Core
         [SetUp]
         public void SetUp()
         {
-            KeyOperations.ClearClipboard();
             m_Doc = new ClipDocument(60f, 120);
             m_A = m_Doc.AddTrack(Pos("Prop", 'x'), AutoCurve(T(0), 0f, T(10), 1f, T(20), 2f));
             m_B = m_Doc.AddTrack(BlendShape("Body", "Smile"), AutoCurve(T(0), 0f, T(30), 100f));
             m_Bus = new CommandBus(m_Doc, new History());
         }
-
-        [TearDown]
-        public void TearDown() => KeyOperations.ClearClipboard();
 
         private KeyRef A(int frame) => new KeyRef(m_A.Id, T(frame));
         private KeyRef B(int frame) => new KeyRef(m_B.Id, T(frame));
@@ -399,15 +395,16 @@ namespace Dennokoworks.DenAni.Tests.Core
         [Test]
         public void CopyPaste_AlignsToFirstKey_AndAddsMissingTracks()
         {
-            Assert.AreEqual(3, KeyOperations.Copy(m_Doc, new[] { A(10), A(20), B(30) }));
-            var clipboard = KeyOperations.Clipboard;
+            var holder = new KeyClipboard();
+            Assert.AreEqual(3, holder.Copy(m_Doc, new[] { A(10), A(20), B(30) }));
+            var clipboard = holder.Data;
             Assert.AreEqual(3, clipboard.Count);
             Assert.AreEqual(0f, clipboard.Keys[Pos("Prop", 'x')][0].Time, 1e-6f, "the earliest key becomes time 0");
 
             var other = new ClipDocument(60f, 240);
             var otherA = other.AddTrack(Pos("Prop", 'x'), AutoCurve(0f, 5f));
             var otherBus = new CommandBus(other, new History());
-            var r = KeyOperations.Paste(other, 60);
+            var r = KeyOperations.Paste(other, 60, clipboard);
             Assert.IsTrue(otherBus.Execute(r.Command));
             CollectionAssert.AreEqual(new[] { 0f, 60f, 70f }, Frames(otherA));
             Assert.IsTrue(other.TryGetTrackByChannel(BlendShape("Body", "Smile"), out var smile));
@@ -422,7 +419,7 @@ namespace Dennokoworks.DenAni.Tests.Core
         [Test]
         public void Paste_EmptyClipboard_Fails()
         {
-            Assert.AreEqual("op.clipboardEmpty", KeyOperations.Paste(m_Doc, 0).ErrorKey);
+            Assert.AreEqual("op.clipboardEmpty", KeyOperations.Paste(m_Doc, 0, null).ErrorKey);
         }
 
         [Test]

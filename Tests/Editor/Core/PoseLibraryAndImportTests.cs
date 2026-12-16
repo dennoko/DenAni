@@ -8,6 +8,7 @@ using Dennokoworks.DenAni.Humanoid.Conversion;
 using Dennokoworks.DenAni.Humanoid.Workspace;
 using Dennokoworks.DenAni.Model.Viewport;
 using Dennokoworks.DenAni.Editor.Core.Session;
+using Dennokoworks.DenAni.Editor.Core.Settings;
 using Dennokoworks.DenAni.Model.Channels;
 using Dennokoworks.DenAni.Model.Document;
 using NUnit.Framework;
@@ -52,15 +53,53 @@ namespace Dennokoworks.DenAni.Tests.Core
             var file = PoseLibraryOperations.Create(Values(), "Wave", PoseParts.All, new[] { "arm", "Arm", "greet" }, true);
             file.favorite = true;
             Assert.AreEqual(2, file.tags.Count, "tags are unique ignoring case");
-            Assert.IsTrue(PoseLibraryOperations.TryFromJson(PoseLibraryOperations.ToJson(file), out var back, out _));
+            Assert.IsTrue(PoseFileIO.TryFromJson(PoseFileIO.ToJson(file), out var back, out _));
             Assert.AreEqual("Wave", back.name);
             Assert.IsTrue(back.favorite);
             Assert.IsTrue(back.humanoid);
             var values = PoseLibraryOperations.ToValues(back);
             Assert.AreEqual(0.5f, values[Arm], 1e-6f);
             Assert.AreEqual(80f, values[Smile], 1e-6f);
-            Assert.IsFalse(PoseLibraryOperations.TryFromJson("not json", out _, out _));
-            Assert.IsFalse(PoseLibraryOperations.TryFromJson("{\"version\":99,\"entries\":[]}", out _, out _), "newer versions are refused");
+            Assert.IsFalse(PoseFileIO.TryFromJson("not json", out _, out _));
+            Assert.IsFalse(PoseFileIO.TryFromJson("{\"version\":99,\"entries\":[]}", out _, out _), "newer versions are refused");
+        }
+
+        [Test]
+        public void BatchImport_SkipsNullAndDuplicates_AndReportsEmptyClips()
+        {
+            var clip = new AnimationClip { name = "Empty" };
+            try
+            {
+                var result = PoseBatchImport.Run(new[] { clip, null, clip }, 0f, PoseParts.All);
+                CollectionAssert.AreEqual(new[] { "Empty" }, result.Empty);
+                Assert.AreEqual(0, result.Saved.Count);
+                Assert.AreEqual(0, result.Failed.Count);
+
+                var canceled = PoseBatchImport.Run(new[] { clip }, 0f, PoseParts.All, progress: (i, n, name) => false);
+                Assert.IsTrue(canceled.Canceled);
+                Assert.AreEqual(0, canceled.Empty.Count);
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(clip);
+            }
+        }
+
+        [TestCase(@"_Hid$", @"_Mig$", "Sode_Hid", "Sode_Mig")]
+        [TestCase(@"^\(a\)", @"^\(b\)", "(a)Wing", "(b)Wing")]
+        public void MirrorPatterns_FromSettings_AreUsed(string left, string right, string name, string expected)
+        {
+            var r = MirrorNameSettings.CreateResolver(new[] { new MirrorNamePattern(left, right) });
+            Assert.AreEqual(expected, r.GetMirrorName(name));
+            Assert.AreEqual(name, r.GetMirrorName(expected));
+        }
+
+        [TestCase(@"_L\d+$", @"_R\d+$")]
+        [TestCase(@"L.*", @"R.*")]
+        [TestCase(@"^L_", @"_R$")]
+        public void MirrorPatterns_WithUnsupportedRegex_AreRejected(string left, string right)
+        {
+            Assert.IsFalse(MirrorNameSettings.TryCreateRule(new MirrorNamePattern(left, right), out _));
         }
 
         [Test]
@@ -80,11 +119,11 @@ namespace Dennokoworks.DenAni.Tests.Core
         public void BuildNewPath_UsesPatternAndAvoidsExisting()
         {
             var now = new DateTime(2026, 1, 2, 3, 4, 5);
-            Assert.AreEqual("Assets/P/Wave.denpose", PoseLibraryOperations.BuildNewPath("Assets/P", "{name}", "Wave", now, null));
-            Assert.AreEqual("Assets/P/20260102_030405_a_b.denpose", PoseLibraryOperations.BuildNewPath("Assets/P/", "{date}_{name}", "a/b", now, null));
+            Assert.AreEqual("Assets/P/Wave.denpose", PosePathUtil.BuildNewPath("Assets/P", "{name}", "Wave", now, null));
+            Assert.AreEqual("Assets/P/20260102_030405_a_b.denpose", PosePathUtil.BuildNewPath("Assets/P/", "{date}_{name}", "a/b", now, null));
             var taken = new HashSet<string> { "Assets/P/Wave.denpose", "Assets/P/Wave_2.denpose" };
-            Assert.AreEqual("Assets/P/Wave_3.denpose", PoseLibraryOperations.BuildNewPath("Assets/P", "{name}", "Wave", now, taken.Contains));
-            Assert.AreEqual("Assets/P/Pose.denpose", PoseLibraryOperations.BuildNewPath("Assets/P", "{name}", "  ", now, null));
+            Assert.AreEqual("Assets/P/Wave_3.denpose", PosePathUtil.BuildNewPath("Assets/P", "{name}", "Wave", now, taken.Contains));
+            Assert.AreEqual("Assets/P/Pose.denpose", PosePathUtil.BuildNewPath("Assets/P", "{name}", "  ", now, null));
         }
 
         [Test]

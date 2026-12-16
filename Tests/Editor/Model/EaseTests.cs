@@ -253,13 +253,13 @@ namespace Dennokoworks.DenAni.Tests.Model
         {
             var (doc, track, bus) = Setup();
             var refs = track.Curve.Keys.Select(k => new KeyRef(track.Id, k.Time)).Take(2).ToArray();
-            Assert.AreEqual(2, KeyOperations.Copy(doc, refs));
-            var r = KeyOperations.Paste(doc, 60);
+            var clipboard = new KeyClipboard();
+            Assert.AreEqual(2, clipboard.Copy(doc, refs));
+            var r = KeyOperations.Paste(doc, 60, clipboard.Data);
             Assert.IsTrue(bus.Execute(r.Command));
             int i = track.Curve.FindKeyIndex(1f);
             Assert.GreaterOrEqual(i, 0);
             Assert.AreEqual(KeyEase.CubicBezier(0.1f, 0.2f, 0.3f, 0.4f), track.Curve[i].Ease);
-            KeyOperations.ClearClipboard();
         }
 
         // ---- ジャーナル ----
